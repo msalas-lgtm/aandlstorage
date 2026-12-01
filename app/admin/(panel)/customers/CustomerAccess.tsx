@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { ConfirmForm } from "../../AdminForm";
 import { setCustomerAccessAction, type ActionState } from "../../actions";
 
 const INITIAL: ActionState = { status: "idle", message: "" };
@@ -9,11 +10,11 @@ const INITIAL: ActionState = { status: "idle", message: "" };
 export function CustomerAccess({ id, name }: { id: number; name: string }) {
   const [state, action, pending] = useActionState(setCustomerAccessAction, INITIAL);
   return (
-    <form
+    <ConfirmForm
       action={action}
-      onSubmit={(event) => {
-        if (!window.confirm(`Create a new password for ${name} and turn their login on? Nothing is emailed to them.`)) event.preventDefault();
-      }}
+      title="Set up online access?"
+      message={`This creates a new password for ${name} and turns their login on. Nothing is emailed to them, so you'll need to pass the password on yourself.`}
+      confirmLabel="Create password"
     >
       <input type="hidden" name="id" value={id} />
       <button className="adm-btn" type="submit" disabled={pending}>
@@ -24,6 +25,6 @@ export function CustomerAccess({ id, name }: { id: number; name: string }) {
           <div>{state.message}</div>
         </div>
       )}
-    </form>
+    </ConfirmForm>
   );
 }

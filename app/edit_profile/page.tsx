@@ -13,7 +13,17 @@ export default function EditProfilePage() {
           <section className="pcard pcard-form">
             <h2 className="pcard-head">Edit Profile</h2>
             {rules.customersCanEditProfile ? (
-              <ProfileForm username={tenant.username} email={tenant.email} textingConsent={tenant.textingConsent} />
+              <ProfileForm
+                username={tenant.username}
+                email={tenant.email}
+                phone={tenant.phone}
+                cellPhone={tenant.cellPhone}
+                address={tenant.address}
+                city={tenant.city}
+                region={tenant.state}
+                zip={tenant.zip}
+                textingConsent={tenant.textingConsent}
+              />
             ) : (
               <div className="pcard-body">
                 <p>

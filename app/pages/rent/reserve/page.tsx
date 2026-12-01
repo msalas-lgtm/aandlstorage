@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
@@ -7,6 +8,7 @@ import { PageBanner } from "@/app/components/PageBanner";
 import { PageShell } from "@/app/components/PageShell";
 import { bookingWindow } from "@/lib/booking";
 import { getRules, getSettings, getUnitTypes, telHref } from "@/lib/content";
+import { unitArea } from "@/lib/unit-size";
 import { getCurrentTenant } from "@/lib/tenant/session";
 import { RentForm } from "./RentForm";
 
@@ -64,23 +66,39 @@ async function ReserveBody({ searchParams }: { searchParams: PageProps<"/pages/r
   }
 
   const { minDate, maxDate } = bookingWindow(rules.moveInWindowDays);
+  const price = unit.price.replace(/\.00$/, "");
+  const area = unitArea(unit.name);
 
   return (
-    <div className="contact-grid">
-      <div className="panel prose">
-        <h3>{unit.name}</h3>
-        <p>
-          <strong>{unit.price.replace(/\.00$/, "")}</strong> / month
-          {unit.note && <> · <strong>{unit.note}</strong></>}
-        </p>
-        {unit.description && <p>{unit.description}</p>}
-        <p>
-          Fill in your details and we&apos;ll reserve a unit for you right away and create your account. Your first
-          month&apos;s rent ({unit.price.replace(/\.00$/, "")}) is due to complete the rental. Online payments are coming soon,
-          so please pay at the office or call <a href={telHref(settings.phone)}>{settings.phone}</a>.
-        </p>
-      </div>
-      <div className="panel">
+    <div className="rent-checkout">
+      <aside className="rent-summary" aria-label="Your unit">
+        <div className="rent-summary-media">
+          {unit.image && <Image src={unit.image} alt="" width={200} height={200} sizes="200px" />}
+          {unit.note && <span className="unit-badge low"><i aria-hidden="true" />{unit.note.replace(/!$/, "")}</span>}
+        </div>
+        <div className="rent-summary-body">
+          <div className="unit-head">
+            <h2>{unit.name}</h2>
+            {area && <span className="unit-area">{area} sq ft</span>}
+          </div>
+          {unit.description && <p className="unit-desc">{unit.description}</p>}
+          <dl className="rent-summary-lines">
+            <div><dt>Monthly rent</dt><dd>{price}</dd></div>
+            <div className="is-total"><dt>Due to complete the rental</dt><dd>{price}</dd></div>
+          </dl>
+          <p className="rent-summary-note">
+            Your first month&apos;s rent is paid at the office. Online payments are coming soon, so please stop by or call{" "}
+            <a href={telHref(settings.phone)}>{settings.phone}</a>.
+          </p>
+          <ol className="rent-next">
+            <li><span>1</span>We reserve a unit for you right away</li>
+            <li><span>2</span>We create your online account</li>
+            <li><span>3</span>You pay your first month, we confirm your rental</li>
+          </ol>
+          <Link className="rent-back" href="/pages/rent#sizes">&larr; Choose a different size</Link>
+        </div>
+      </aside>
+      <div className="rent-formcard">
         <RentForm unitTypeId={unit.id} minDate={minDate} maxDate={maxDate} />
       </div>
     </div>

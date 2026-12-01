@@ -1,5 +1,6 @@
 "use server";
 
+import { honeypotTripped } from "@/lib/honeypot";
 import { updateTag, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { addCharge } from "@/lib/billing";
@@ -24,7 +25,7 @@ const USERNAME = /^[a-z0-9][a-z0-9._-]{2,39}$/;
 // their login, records the rental (waiting for the office to confirm), and signs them in.
 export async function rentUnitAction(_prev: RentState, data: FormData): Promise<RentState> {
   // Hidden field that only bots fill in.
-  if (text(data, "website")) return { status: "idle", message: "" };
+  if (honeypotTripped(data)) return { status: "idle", message: "" };
 
   const name = text(data, "name");
   const email = text(data, "email");

@@ -3,9 +3,11 @@
 import Image from "next/image";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ADMIN_NAV, findNav, flatNav, type NavItem } from "@/lib/admin/nav";
+import { pathAllowed, type StaffRole } from "@/lib/admin/roles";
 import { AdminIcon } from "./AdminIcon";
+import { NotificationBell } from "./NotificationBell";
 import { logoutAction } from "./actions";
 
 function isActive(item: NavItem, pathname: string, search: string) {
@@ -23,7 +25,14 @@ function LinkPending() {
   return pending ? <span className="adm-link-pending" aria-hidden="true" /> : null;
 }
 
-export function AdminFrame({ children }: { children: ReactNode }) {
+// Letters for the round avatar: two initials from a name, or the first two letters of an email.
+function initials(name: string) {
+  const words = name.split(/[\s@._-]+/).filter(Boolean);
+  const letters = words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "?").slice(0, 2);
+  return letters.toUpperCase();
+}
+
+export function AdminFrame({ children, role = "admin", name = "" }: { children: ReactNode; role?: StaffRole; name?: string }) {
   const pathname = usePathname();
   const router = useRouter();
   const params = useSearchParams();
@@ -31,14 +40,32 @@ export function AdminFrame({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
+  const [dark, setDark] = useState(false);
+  useEffect(() => {
+    setDark(document.documentElement.getAttribute("data-admin-theme") === "dark");
+  }, []);
+  const toggleTheme = () => {
+    const next = dark ? "light" : "dark";
+    document.documentElement.setAttribute("data-admin-theme", next);
+    try {
+      localStorage.setItem("adm-theme", next);
+    } catch {}
+    setDark(!dark);
+  };
+
+  // The menu only lists pages this role may open. (The server blocks the rest even if the address is typed in.)
+  const navGroups = useMemo(
+    () => ADMIN_NAV.map((group) => ({ ...group, items: group.items.filter((item) => item.external || pathAllowed(role, item.href)) })).filter((group) => group.items.length > 0),
+    [role],
+  );
 
   const activeGroup = useMemo(() => {
     const onReports = pathname.startsWith("/admin/reports") && !pathname.startsWith("/admin/reports/dashboard");
     return (
-      ADMIN_NAV.find((group) => group.items.some((item) => isActive(item, pathname, search)))?.id ??
+      navGroups.find((group) => group.items.some((item) => isActive(item, pathname, search)))?.id ??
       (onReports ? "reports" : "dashboard")
     );
-  }, [pathname, search]);
+  }, [pathname, search, navGroups]);
 
   // Groups the user opened or closed by hand; otherwise the active group (and Dashboard) stay open.
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -48,9 +75,9 @@ export function AdminFrame({ children }: { children: ReactNode }) {
     const q = query.trim().toLowerCase();
     if (!q) return [];
     return flatNav()
-      .filter((item) => !item.external && `${item.label} ${item.group}`.toLowerCase().includes(q))
+      .filter((item) => !item.external && pathAllowed(role, item.href) && `${item.label} ${item.group}`.toLowerCase().includes(q))
       .slice(0, 8);
-  }, [query]);
+  }, [query, role]);
 
   return (
     <div className="adm">
@@ -63,7 +90,7 @@ export function AdminFrame({ children }: { children: ReactNode }) {
             <span>Admin</span>
           </div>
         </Link>
-        {ADMIN_NAV.map((group) => {
+        {navGroups.map((group) => {
           const expanded = open[group.id] ?? (group.id === activeGroup || group.id === "dashboard");
           return (
             <div className="adm-group" key={group.id}>
@@ -144,8 +171,12 @@ export function AdminFrame({ children }: { children: ReactNode }) {
               </div>
             )}
           </div>
+          <NotificationBell />
+          <button type="button" className="adm-theme-btn" onClick={toggleTheme} aria-label={dark ? "Switch to light mode" : "Switch to dark mode"} title={dark ? "Light mode" : "Dark mode"}>
+            <AdminIcon name={dark ? "sun" : "moon"} size={18} />
+          </button>
           <div className="adm-user">
-            <span className="adm-avatar" aria-hidden="true">AL</span>
+            <span className="adm-avatar" title={`${name} (${role})`} aria-hidden="true">{initials(name || "A L")}</span>
             <form action={logoutAction}>
               <button className="adm-btn is-small" type="submit">
                 <AdminIcon name="logout" size={14} />

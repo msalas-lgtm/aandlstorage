@@ -298,7 +298,8 @@ in step 3 below is **not** carried over.
 ### Verify checklist
 - [ ] Home page, Rent, Contact, Map and Blog load over `https://` with a padlock
 - [ ] Admin login works (your existing admin accounts were copied across); Admin > Customers shows the right count
-- [ ] A customer can sign in and sees their statement and balance
+- [ ] A customer can sign in at `/login` and sees their statement and balance
+- [ ] Create a test **Manager** on Admin > Users & Roles: they can sign in, but Settings, Website pages and Unit Types are missing from their menu and redirect to the dashboard. Delete the test user afterwards
 - [ ] A small test payment appears in the admin, and **the customer's balance goes down**
 - [ ] Contact form message appears under Admin > Contact Messages
 - [ ] Upload a test image in Admin > Image Library and see it on the site; delete it
@@ -339,11 +340,41 @@ sudo -u aandl npm run build
 sudo systemctl restart aandlstorage
 ```
 
-**If an update adds a new database column:** SQLite creates missing *tables* by itself, but it does **not** add new
-*columns* to tables that already exist. When a change adds a column, the update notes (and `sqlite/schema.sql`) will
-include a line to run once, for example:
-`sqlite3 /srv/aandlstorage/data/aandlstorage.db "alter table customers add column nickname text not null default ''"`
-(stop the site first, start it after).
+**If an update adds a new database column:** the site adds it for you. When it starts, it creates any missing tables
+from `sqlite/schema.sql` and then adds any missing columns listed in `COLUMN_UPGRADES` (in `lib/sqlite-db.ts`) to
+tables that already exist, giving existing rows the default value. Nothing is deleted or rewritten. That is why the
+"back up first" line above matters: it is your way back if you ever want it. Check the result any time with:
+`sqlite3 /srv/aandlstorage/data/aandlstorage.db "pragma table_info(admin_users)"`
+
+*Developers:* whenever a column is added to a table, add it in three places: `sqlite/schema.sql`, the `COLUMN_UPGRADES`
+list in `lib/sqlite-db.ts`, and a new `supabase/schema-phaseN.sql` file. Then
+`node scripts/migrate-supabase-to-sqlite.mjs --check` should report `Columns match`.
+
+---
+
+## Users and roles
+
+There are three roles. Staff (admin and manager) are rows in `admin_users` and sign in at `/admin/login`; clients are
+customers and sign in at `/login`.
+
+| Role | Can do |
+|---|---|
+| **Admin** | Everything, including settings, website content, prices, and adding or changing users |
+| **Manager** | Day-to-day work: customers, rentals, units, payments, messages, tasks, reports. Cannot open settings, website content, unit types or prices, fees and taxes, imports, or the Users page controls |
+| **Client** | A customer with an online account (their own balance, statements, rentals, profile) |
+
+The **owner login** (`owner` with the `ADMIN_PASSWORD` from `.env.local`) always works and is always an admin. It lives
+in the settings file, not the database, so you can never lock yourself out. Admins add users on **Admin > Setup > Users
+& Roles** (a one-time password is shown once). From the command line:
+`sudo -u aandl node scripts/create-admin-user.mjs someone@example.com "Their Name" manager`  (role is `admin` or `manager`).
+
+Managers are blocked on the server, not just hidden from the menu: restricted pages redirect them to the dashboard even
+if they type the address, and restricted actions refuse them.
+
+**Moving from Supabase:** existing staff accounts are copied across as **admins**, so nobody loses access. Change a
+person to Manager on the Users page afterwards if you want. If you stay on Supabase instead, run
+`supabase/schema-phase8.sql` once in the Supabase SQL editor to add the role column (the site keeps working without
+it, but Manager accounts can't be created until you do).
 
 ---
 

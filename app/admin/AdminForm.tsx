@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { keepValues } from "@/lib/keep-form-values";
 import type { ActionState } from "./actions";
 import { AdminIcon } from "./AdminIcon";
@@ -15,6 +15,7 @@ export function AdminForm({
   extra,
   encType,
   resetOnSuccess,
+  onReset,
 }: {
   action: (state: ActionState, data: FormData) => Promise<ActionState>;
   children: ReactNode;
@@ -22,6 +23,7 @@ export function AdminForm({
   extra?: ReactNode;
   encType?: "multipart/form-data";
   resetOnSuccess?: boolean;
+  onReset?: () => void;
 }) {
   const [state, formAction, pending] = useActionState(action, INITIAL);
   const formRef = useRef<HTMLFormElement>(null);
@@ -29,7 +31,7 @@ export function AdminForm({
     if (resetOnSuccess && state.status === "ok") formRef.current?.reset();
   }, [resetOnSuccess, state]);
   return (
-    <form ref={formRef} className="adm-form" action={formAction} onSubmit={keepValues(formAction)} encType={encType}>
+    <form ref={formRef} className="adm-form" action={formAction} onSubmit={keepValues(formAction)} onReset={onReset} encType={encType}>
       {children}
       <div className="adm-formbar">
         <button className="adm-btn is-primary" type="submit" disabled={pending}>
@@ -47,28 +49,95 @@ export function AdminForm({
   );
 }
 
+// <form> that asks in a styled dialog before running its action (instead of the browser's plain popup).
+export function ConfirmForm({
+  action,
+  children,
+  title = "Are you sure?",
+  message,
+  confirmLabel = "Confirm",
+  danger = false,
+  style,
+}: {
+  action: (data: FormData) => void | Promise<void>;
+  children: ReactNode;
+  title?: string;
+  message: string;
+  confirmLabel?: string;
+  danger?: boolean;
+  style?: CSSProperties;
+}) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const confirmed = useRef(false);
+  const titleId = useId();
+  return (
+    <form
+      ref={formRef}
+      action={action}
+      style={style}
+      onSubmit={(event) => {
+        if (confirmed.current) {
+          confirmed.current = false;
+          return;
+        }
+        event.preventDefault();
+        dialogRef.current?.showModal();
+      }}
+    >
+      {children}
+      <dialog
+        ref={dialogRef}
+        className="adm-dialog"
+        aria-labelledby={titleId}
+        onClick={(event) => {
+          if (event.target === dialogRef.current) dialogRef.current?.close();
+        }}
+      >
+        <div className={`adm-dialog-icon${danger ? " is-danger" : ""}`}>
+          <AdminIcon name={danger ? "trash" : "info"} size={22} />
+        </div>
+        <h3 id={titleId}>{title}</h3>
+        <p>{message}</p>
+        <div className="adm-dialog-actions">
+          <button type="button" className="adm-btn" onClick={() => dialogRef.current?.close()}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className={`adm-btn ${danger ? "is-danger-solid" : "is-primary"}`}
+            onClick={() => {
+              confirmed.current = true;
+              dialogRef.current?.close();
+              formRef.current?.requestSubmit();
+            }}
+          >
+            {confirmLabel}
+          </button>
+        </div>
+      </dialog>
+    </form>
+  );
+}
+
 // Delete button that asks first. Pass the server action that performs the delete.
 export function ConfirmButton({
   action,
   fields,
   label = "Delete",
   message,
+  title,
   small = true,
 }: {
   action: (data: FormData) => void | Promise<void>;
   fields: Record<string, string>;
   label?: string;
   message: string;
+  title?: string;
   small?: boolean;
 }) {
   return (
-    <form
-      action={action}
-      style={{ display: "inline" }}
-      onSubmit={(event) => {
-        if (!window.confirm(message)) event.preventDefault();
-      }}
-    >
+    <ConfirmForm action={action} style={{ display: "inline" }} title={title ?? `${label}?`} message={message} confirmLabel={label} danger>
       {Object.entries(fields).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
@@ -76,7 +145,7 @@ export function ConfirmButton({
         <AdminIcon name="trash" size={14} />
         {label}
       </button>
-    </form>
+    </ConfirmForm>
   );
 }
 

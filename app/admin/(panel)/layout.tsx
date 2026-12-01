@@ -1,5 +1,6 @@
 import { Suspense, type ReactNode } from "react";
-import { requireAdmin } from "@/lib/admin/auth";
+import { redirect } from "next/navigation";
+import { currentAdmin } from "@/lib/admin/auth";
 import { AdminFrame } from "../AdminFrame";
 
 // The session is read at request time, so the whole panel streams in behind this boundary.
@@ -12,6 +13,7 @@ export default function PanelLayout({ children }: { children: ReactNode }) {
 }
 
 async function PanelGate({ children }: { children: ReactNode }) {
-  await requireAdmin();
-  return <AdminFrame>{children}</AdminFrame>;
+  const me = await currentAdmin();
+  if (!me) redirect("/admin/login");
+  return <AdminFrame role={me.role} name={me.name || me.email}>{children}</AdminFrame>;
 }

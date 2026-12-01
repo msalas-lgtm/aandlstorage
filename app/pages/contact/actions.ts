@@ -1,6 +1,7 @@
 "use server";
 
 import { getSettings } from "@/lib/content";
+import { honeypotTripped } from "@/lib/honeypot";
 import { db } from "@/lib/db";
 import { sendEmail } from "@/lib/notify";
 import { tooManyRequests } from "@/lib/rate-limit";
@@ -22,7 +23,7 @@ export async function sendContactMessage(
   data: FormData,
 ): Promise<ContactState> {
   // Hidden field that only bots fill in.
-  if (field(data, "website")) return { status: "success", message: "" };
+  if (honeypotTripped(data)) return { status: "success", message: "" };
 
   if (await tooManyRequests("contact")) {
     return { status: "error", message: "Too many messages. Please try again later or call the office." };

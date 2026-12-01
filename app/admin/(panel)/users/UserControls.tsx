@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { ConfirmForm } from "../../AdminForm";
 import { resetAdminPasswordAction, type ActionState } from "../../actions";
 
 const INITIAL: ActionState = { status: "idle", message: "" };
@@ -9,12 +10,13 @@ const INITIAL: ActionState = { status: "idle", message: "" };
 export function ResetPassword({ id, email }: { id: number; email: string }) {
   const [state, action, pending] = useActionState(resetAdminPasswordAction, INITIAL);
   return (
-    <form
+    <ConfirmForm
       action={action}
       style={{ display: "inline-block", textAlign: "left" }}
-      onSubmit={(event) => {
-        if (!window.confirm(`Reset the password for ${email}? Their current password will stop working.`)) event.preventDefault();
-      }}
+      title="Reset this password?"
+      message={`${email} will get a new generated password and their current password will stop working straight away.`}
+      confirmLabel="Reset password"
+      danger
     >
       <input type="hidden" name="id" value={id} />
       <button className="adm-btn is-small" type="submit" disabled={pending}>
@@ -25,6 +27,6 @@ export function ResetPassword({ id, email }: { id: number; email: string }) {
           <div>{state.message}</div>
         </div>
       )}
-    </form>
+    </ConfirmForm>
   );
 }

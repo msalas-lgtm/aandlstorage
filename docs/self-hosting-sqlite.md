@@ -42,7 +42,9 @@ Which one is chosen by one setting, `DATABASE_DRIVER`. Nothing else in the site 
 4. Point your domain at the server (HTTPS is needed for Stripe and for the login cookies).
 
 A brand new, empty SQLite database is created automatically on first start. Add your first admin with
-`node scripts/create-admin-user.mjs you@example.com "Your Name"` (it uses SQLite when `DATABASE_DRIVER=sqlite`).
+`node scripts/create-admin-user.mjs you@example.com "Your Name" admin` (it uses SQLite when `DATABASE_DRIVER=sqlite`;
+the last word is the role: `admin` or `manager`). Clients (customers) sign in at `/login`. The three roles are
+explained in [server-migration-guide.md](./server-migration-guide.md#users-and-roles).
 
 ## Things that change when you leave Vercel
 - **Daily billing job.** Vercel Cron (`vercel.json`) does not exist on your server. Run this once a day from the
@@ -55,7 +57,9 @@ A brand new, empty SQLite database is created automatically on first start. Add 
 - **Backups.** Everything lives in `data/`. Run `npm run db:backup` for a verified copy of the database (safe while the
   site is running; keeps the newest 14 in `data/backups/`), and copy `data/uploads/` too. **The folder holds customer data: keep it private, never put it in git** (it is already in `.gitignore`).
 - **Supabase's SQL files** (`supabase/*.sql`) are not used with SQLite. The tables come from `sqlite/schema.sql`,
-  which the site applies by itself on start. When you add a column to the Supabase schema, add it there too.
+  which the site applies by itself on start. **Columns added later are added to an existing database automatically**
+  (see `COLUMN_UPGRADES` in `lib/sqlite-db.ts`), so an older data file keeps working after you update the code. When you
+  add a column to the Supabase schema, add it to `schema.sql` and to that list too.
 
 ## Move back to Supabase
 Remove `DATABASE_DRIVER` (or leave it empty). The Supabase data is untouched by anything above. Changes made only in

@@ -46,8 +46,36 @@ function connection(): Conn {
   conn.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;");
   // Create any missing tables (every statement in the schema is "if not exists", so this is safe each start).
   conn.exec(fs.readFileSync(path.join(/* turbopackIgnore: true */ process.cwd(), "sqlite", "schema.sql"), "utf8"));
+  upgradeColumns(conn);
   holder.__aandlSqlite = conn;
   return conn;
+}
+
+// Columns added after a database file was first created. "create table if not exists" never changes a table that already
+// exists, so an older data file would be missing these. Each entry is added once, when it is missing, and the existing
+// rows get the default. Add a line here (and to schema.sql and supabase/) whenever a column is added to a table.
+const COLUMN_UPGRADES: { table: string; column: string; definition: string }[] = [
+  { table: "admin_users", column: "role", definition: "text not null default 'admin' check (role in ('admin', 'manager'))" },
+];
+
+function upgradeColumns(conn: Conn) {
+  for (const { table, column, definition } of COLUMN_UPGRADES) {
+    const columns = conn.prepare(`pragma table_info("${table}")`).all() as { name: string }[];
+    if (columns.length && !columns.some((existing) => existing.name === column)) {
+      conn.exec(`alter table "${table}" add column "${column}" ${definition}`);
+    }
+  }
+}
+
+// For proxy.ts: the role of an admin_users person ("admin" or "manager"), or null when they don't exist or are disabled.
+export function sqliteAdminRole(id: number): string | null {
+  try {
+    const row = connection().prepare("select role, disabled from admin_users where id = ?").get(id) as { role?: string; disabled?: number } | undefined;
+    if (!row || row.disabled) return null;
+    return row.role ?? "admin";
+  } catch {
+    return null;
+  }
 }
 
 // For proxy.ts: does this blog post exist? (Same job it does against Supabase's REST API.)

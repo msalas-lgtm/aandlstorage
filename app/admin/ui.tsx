@@ -113,7 +113,7 @@ export function Badge({ tone = "gray", children }: { tone?: "green" | "red" | "a
 
 function renderCell(cell: Cell): ReactNode {
   if (typeof cell === "object") return <Badge tone={cell.tone}>{cell.badge}</Badge>;
-  return cell === "" ? <span style={{ color: "#a4adc3" }}>—</span> : cell;
+  return cell === "" ? <span style={{ color: "var(--a-faint)" }}>—</span> : cell;
 }
 
 export function DataTable({

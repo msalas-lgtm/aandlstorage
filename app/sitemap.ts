@@ -17,6 +17,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: page.lastmod,
       ...(page.priority ? { priority: page.priority } : {}),
     })),
+    // Legal pages.
+    { url: `${SITE_URL}/privacy-policy`, priority: 0.3 },
+    { url: `${SITE_URL}/terms-and-conditions`, priority: 0.3 },
     ...posts.map((post) => ({
       url: `${SITE_URL}/blog/${post.slug}`,
       lastModified: post.updatedAt,

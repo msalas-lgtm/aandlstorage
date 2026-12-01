@@ -162,6 +162,7 @@ create table if not exists admin_users (
   name           text not null default '',
   password_hash  text not null,
   disabled       boolean not null default 0,
+  role           text not null default 'admin' check (role in ('admin', 'manager')),
   created_at     text not null default (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   last_login_at  text
 );

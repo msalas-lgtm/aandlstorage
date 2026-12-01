@@ -1,6 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
+import { Icon } from "@/app/components/Icon";
+import { Honeypot } from "@/app/components/Honeypot";
 import { keepValues } from "@/lib/keep-form-values";
 import { sendContactMessage, type ContactState } from "./actions";
 
@@ -10,33 +12,36 @@ export function ContactForm() {
   const [state, action, pending] = useActionState(sendContactMessage, INITIAL);
 
   return (
-    <form className="contact-form" action={action} onSubmit={keepValues(action)}>
+    <form className="contact-form cx-form" action={action} onSubmit={keepValues(action)}>
+      <div className="cx-form-head">
+        <h2>Send us a message</h2>
+        <p>Tell us how we can help and we&apos;ll get back to you.</p>
+      </div>
       {/* Spam trap: real visitors never see or fill this field. */}
-      <div className="hp-field" inert>
-        <label htmlFor="website">Website</label>
-        <input id="website" name="website" type="text" tabIndex={-1} autoComplete="off" />
-      </div>
-      <div className="field">
-        <label htmlFor="name">Name</label>
-        <input
-          id="name"
-          name="name"
-          type="text"
-          placeholder="Enter your name"
-          required
-          autoComplete="name"
-        />
-      </div>
-      <div className="field">
-        <label htmlFor="email">Email</label>
-        <input
-          id="email"
-          name="email"
-          type="email"
-          placeholder="Enter your email address"
-          required
-          autoComplete="email"
-        />
+      <Honeypot />
+      <div className="cx-row">
+        <div className="field">
+          <label htmlFor="name">Name</label>
+          <input
+            id="name"
+            name="name"
+            type="text"
+            placeholder="Enter your name"
+            required
+            autoComplete="name"
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="email">Email</label>
+          <input
+            id="email"
+            name="email"
+            type="email"
+            placeholder="Enter your email address"
+            required
+            autoComplete="email"
+          />
+        </div>
       </div>
       <div className="field">
         <label htmlFor="phone">Phone</label>
@@ -59,12 +64,13 @@ export function ContactForm() {
           required
         />
       </div>
-      <button className="button primary" type="submit" disabled={pending}>
+      <button className="button primary cx-submit" type="submit" disabled={pending}>
         {pending ? "Sending..." : "Send Message"}
+        {!pending && <Icon name="arrow" />}
       </button>
       {state.status !== "idle" && state.message && (
         <p
-          className={state.status === "success" ? "form-note ok" : "form-note error"}
+          className={state.status === "success" ? "form-note ok cx-note" : "form-note error cx-note"}
           role="status"
         >
           {state.message}

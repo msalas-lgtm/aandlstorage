@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { Honeypot } from "@/app/components/Honeypot";
 import { keepValues } from "@/lib/keep-form-values";
 import type { RequestState } from "./actions";
 
@@ -34,10 +35,7 @@ export function RequestForm({
     <form className="contact-form" action={formAction} onSubmit={keepValues(formAction)}>
       <input type="hidden" name="unitTypeId" value={unitTypeId} />
       {/* Spam trap: real visitors never see or fill this field. */}
-      <div className="hp-field" inert>
-        <label htmlFor="website">Website</label>
-        <input id="website" name="website" type="text" tabIndex={-1} autoComplete="off" />
-      </div>
+      <Honeypot />
       {signedInAs ? (
         <p className="account-note">
           Joining as <strong>{signedInAs}</strong>. We&apos;ll use the contact details on your account.

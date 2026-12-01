@@ -154,7 +154,7 @@ export default async function EditCustomerPage({
               {!rental.ended_on && (
                 <ConfirmButton action={endRentalAction} fields={{ id: String(rental.id), customerId: String(customerId), mode: "end" }} label="End rental" message={`End the rental of unit ${rental.unit_name} today?`} />
               )}
-              <ConfirmButton action={endRentalAction} fields={{ id: String(rental.id), customerId: String(customerId), mode: "delete" }} message="Delete this rental record?" />
+              <ConfirmButton action={endRentalAction} fields={{ id: String(rental.id), customerId: String(customerId), mode: "delete" }} message={`Delete the rental record for unit ${rental.unit_name}? It disappears from the customer's account and the unit goes back to vacant. This can't be undone. Use End rental instead to keep the history.`} />
             </span>,
           ])}
         />

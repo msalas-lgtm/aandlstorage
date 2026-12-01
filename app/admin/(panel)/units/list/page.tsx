@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { Badge, Card, DataTable, LinkButton, PageHeader } from "../../../ui";
 import { formatCents, getUnitTypes } from "@/lib/content";
 import { db, unwrap } from "@/lib/db";
+import { effectiveStatus } from "@/lib/admin/unit-status";
 import { STATUS_LABELS, STATUS_TONES } from "../UnitForm";
 
 type Row = {
@@ -25,10 +26,10 @@ export default async function UnitsListPage({ searchParams }: PageProps<"/admin/
     .select("id,name,status,unit_types(name),rentals(ended_on,monthly_rent_cents,confirmed,customers(full_name,phone))")
     .order("name")
     .limit(500);
-  if (status) query = query.eq("status", status);
   if (typeId) query = query.eq("unit_type_id", typeId);
   if (q) query = query.ilike("name", `%${q}%`);
-  const units = unwrap(await query, "units") as unknown as Row[];
+  const all = (unwrap(await query, "units") as unknown as Row[]).map((unit) => ({ ...unit, status: effectiveStatus(unit.status, unit.rentals) }));
+  const units = status ? all.filter((unit) => unit.status === status) : all;
   // Numeric unit numbers sort as numbers (2 before 10).
   units.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 

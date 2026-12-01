@@ -3,16 +3,20 @@ import { connection } from "next/server";
 import { Badge, Card, LinkButton, PageHeader } from "../../ui";
 import { getUnitTypes } from "@/lib/content";
 import { db, unwrap } from "@/lib/db";
+import { effectiveStatus } from "@/lib/admin/unit-status";
 import { STATUS_LABELS } from "./UnitForm";
 
-type Unit = { id: number; name: string; unit_type_id: number | null; status: keyof typeof STATUS_LABELS };
+type Unit = { id: number; name: string; unit_type_id: number | null; status: keyof typeof STATUS_LABELS; rentals?: { ended_on: string | null; confirmed: boolean | null }[] };
 
 const CLASSES = { vacant: "vacant", reserved: "reserved", rented: "rented", unavailable: "late" } as const;
 
 export default async function UnitsGridPage() {
   await connection();
   const types = await getUnitTypes();
-  const units = unwrap(await db().from("units").select("id,name,unit_type_id,status").limit(1000), "units") as Unit[];
+  const units = (unwrap(await db().from("units").select("id,name,unit_type_id,status,rentals(ended_on,confirmed)").limit(1000), "units") as Unit[]).map((unit) => ({
+    ...unit,
+    status: effectiveStatus(unit.status, unit.rentals),
+  }));
   units.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 
   const groups = [
@@ -28,10 +32,8 @@ export default async function UnitsGridPage() {
         actions={<LinkButton primary icon="plus" href="/admin/units/new">New Unit</LinkButton>}
       />
       <div className="adm-legend">
-        <span><i style={{ background: "#fff", border: "1px dashed #c6d0e6" }} />Vacant</span>
-        <span><i style={{ background: "#fff1da" }} />Reserved</span>
-        <span><i style={{ background: "#e5f6ec" }} />Rented</span>
-        <span><i style={{ background: "#ffe9ea" }} />Unavailable</span>
+        <span><i style={{ background: "#e3e6ec" }} />Vacant</span>
+        <span><i style={{ background: "#e5484d" }} />Not vacant (rented, reserved or unavailable)</span>
       </div>
       <div className="adm-unitgroups">
         {groups.map((group) => {

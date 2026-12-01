@@ -1,6 +1,7 @@
 "use server";
 
 import { getSettings, getUnitTypes } from "@/lib/content";
+import { honeypotTripped } from "@/lib/honeypot";
 import { db } from "@/lib/db";
 import { sendEmail } from "@/lib/notify";
 import { tooManyRequests } from "@/lib/rate-limit";
@@ -17,7 +18,7 @@ const text = (data: FormData, key: string) => {
 // (Renting a unit is handled by app/pages/rent/reserve/actions.ts.)
 export async function submitWaitingList(_prev: RequestState, data: FormData): Promise<RequestState> {
   // Hidden field that only bots fill in.
-  if (text(data, "website")) return { status: "success", message: "" };
+  if (honeypotTripped(data)) return { status: "success", message: "" };
 
   if (await tooManyRequests("waiting-list")) return { status: "error", message: "Too many requests. Please try again later or call the office." };
 
@@ -65,7 +66,7 @@ export async function submitWaitingList(_prev: RequestState, data: FormData): Pr
 // A signed-in customer joins the waiting list. Their name and contact details come from their account.
 export async function submitWaitingListAsCustomer(_prev: RequestState, data: FormData): Promise<RequestState> {
   const tenant = await requireTenant();
-  if (text(data, "website")) return { status: "success", message: "" };
+  if (honeypotTripped(data)) return { status: "success", message: "" };
   if (await tooManyRequests("waiting-list-signed-in", 10)) {
     return { status: "error", message: "Too many requests. Please try again later or call the office." };
   }
@@ -79,6 +80,22 @@ export async function submitWaitingListAsCustomer(_prev: RequestState, data: For
   const unit = (await getUnitTypes()).find((type) => type.id === unitTypeId && type.onWebsite);
   const settings = await getSettings();
   if (!unit) return { status: "error", message: "That unit size isn't available online. Please call the office." };
+
+  // Already waiting for this size? Don't add a second entry.
+  const emails = [...new Set([tenant.email, tenant.email.toLowerCase()].filter(Boolean))];
+  if (emails.length) {
+    const { data: existing } = await db()
+      .from("waiting_list")
+      .select("name")
+      .eq("unit_type_id", unit.id)
+      .eq("status", "waiting")
+      .in("email", emails)
+      .limit(20);
+    const mine = tenant.fullName.trim().toLowerCase();
+    if ((existing ?? []).some((entry) => String(entry.name).trim().toLowerCase() === mine)) {
+      return { status: "success", message: `You're already on the waiting list for ${unit.name}. We'll contact you as soon as one opens up.` };
+    }
+  }
 
   const saved = await db().from("waiting_list").insert({
     unit_type_id: unit.id,

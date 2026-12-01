@@ -1,7 +1,30 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { sqliteBlogSlugExists } from "@/lib/sqlite-db";
+import { sqliteAdminRole, sqliteBlogSlugExists } from "@/lib/sqlite-db";
+import { pathAllowed, staffRoleOf } from "@/lib/admin/roles";
 import { SESSION_COOKIE, TENANT_COOKIE, readToken, tenantSecret, verifyToken } from "@/lib/admin/token";
+
+// The saved role of an admin_users person ("admin" or "manager"), or null when they are disabled, deleted or can't be checked.
+// "select=*" is used so a database that doesn't have the role column yet still answers (everyone counts as an admin).
+async function adminRoleOf(id: number): Promise<string | null> {
+  if (!Number.isInteger(id)) return null;
+  if ((process.env.DATABASE_DRIVER ?? "").trim().toLowerCase() === "sqlite") return sqliteAdminRole(id);
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SECRET_KEY;
+  if (!url || !key) return null;
+  try {
+    const response = await fetch(`${url}/rest/v1/admin_users?select=*&id=eq.${id}&limit=1`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}` },
+      cache: "no-store",
+    });
+    if (!response.ok) return null;
+    const rows = (await response.json()) as { role?: string; disabled?: boolean }[];
+    if (!rows[0] || rows[0].disabled) return null;
+    return staffRoleOf(rows[0].role);
+  } catch {
+    return null;
+  }
+}
 
 // Asks Supabase whether the post exists (one tiny request, never cached) so deleted or unknown posts get a real 404.
 async function blogSlugExists(slug: string) {
@@ -60,7 +83,18 @@ export async function proxy(request: NextRequest) {
   if (!pathname.startsWith("/admin") || pathname === "/admin/login") return NextResponse.next();
 
   const token = request.cookies.get(SESSION_COOKIE)?.value;
-  if (verifyToken(token, process.env.ADMIN_SECRET)) return NextResponse.next();
+  if (verifyToken(token, process.env.ADMIN_SECRET)) {
+    // Managers can't open settings, website content, prices or other admin-only pages. The role is read from the database
+    // (not from the cookie), so changing someone's role takes effect on their very next click. Admin-only server actions
+    // check the role again themselves.
+    if (!pathAllowed("manager", pathname)) {
+      const subject = readToken(token, process.env.ADMIN_SECRET);
+      if (subject?.startsWith("admin:") && (await adminRoleOf(Number(subject.slice(6)))) !== "admin") {
+        return NextResponse.redirect(new URL("/admin/reports/dashboard", request.url));
+      }
+    }
+    return NextResponse.next();
+  }
 
   const login = new URL("/admin/login", request.url);
   if (pathname !== "/admin") login.searchParams.set("next", pathname + search);

@@ -3,6 +3,9 @@ import Link from "next/link";
 import { getNav, getPages, getSettings, hoursText, telHref } from "@/lib/content";
 import { ExternalArrow, Icon } from "./Icon";
 
+// Year shown in the copyright line.
+const COPYRIGHT_YEAR = 2025;
+
 export async function SiteFooter() {
   const [settings, nav, pages] = await Promise.all([getSettings(), getNav(), getPages()]);
   const rentLabel =
@@ -66,7 +69,11 @@ export async function SiteFooter() {
           </div>
         </div>
         <div className="footer-bottom">
-          <span>A&amp;L Self Storage</span>
+          <div className="footer-legal">
+            <span>&copy; {COPYRIGHT_YEAR} A&amp;L Self Storage. All rights reserved.</span>
+            <Link href="/privacy-policy">Privacy Policy</Link>
+            <Link href="/terms-and-conditions">Terms &amp; Conditions</Link>
+          </div>
           <span>
             Powered by <a href="https://www.engin8.io">Engin8</a>
           </span>

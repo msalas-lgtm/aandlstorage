@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { PageBanner } from "@/app/components/PageBanner";
+import { Icon } from "@/app/components/Icon";
 import { PageShell } from "@/app/components/PageShell";
-import { getPages } from "@/lib/content";
+import { getPages, getSettings, telHref } from "@/lib/content";
 import { getCurrentTenant } from "@/lib/tenant/session";
 import { LoginForm } from "./LoginForm";
 
@@ -13,13 +13,42 @@ export const metadata: Metadata = {
   alternates: { canonical: "https://www.aandlstorage.com/login" },
 };
 
+const BENEFITS = [
+  { icon: "card", text: "See your balance and make a payment" },
+  { icon: "box", text: "Manage your rentals and recurring billing" },
+  { icon: "person", text: "Keep your contact details up to date" },
+] as const;
+
 async function LoginBox() {
   if (await getCurrentTenant()) redirect("/dashboard");
-  const pages = await getPages();
+  const [pages, settings] = await Promise.all([getPages(), getSettings()]);
   const rentLabel = pages.find((page) => page.path === "/pages/rent")?.loginLinkText || "Not a customer yet? Rent Storage";
   return (
-    <div className="panel auth-panel">
-      <LoginForm rentLabel={rentLabel} />
+    <div className="lg-grid">
+      <aside className="lg-side">
+        <span className="lg-eyebrow">
+          <i aria-hidden="true" />
+          Make a payment / login
+        </span>
+        <h2>Welcome back</h2>
+        <p>Sign in to manage your storage unit online, any time.</p>
+        <ul className="lg-benefits">
+          {BENEFITS.map((item) => (
+            <li key={item.text}>
+              <span><Icon name={item.icon} /></span>
+              {item.text}
+            </li>
+          ))}
+        </ul>
+        <p className="lg-help">
+          Need a hand? Call the office at <a href={telHref(settings.phone)}>{settings.phone}</a>.
+        </p>
+      </aside>
+      <div className="lg-card">
+        <h1>Log in</h1>
+        <p className="lg-sub">Sign in to see your account, your rentals and your balance.</p>
+        <LoginForm rentLabel={rentLabel} />
+      </div>
     </div>
   );
 }
@@ -27,12 +56,9 @@ async function LoginBox() {
 export default function LoginPage() {
   return (
     <PageShell>
-      <PageBanner as="h1" title="Log in" eyebrow="MAKE A PAYMENT / LOGIN">
-        <p className="page-intro">Sign in to see your account, your rentals and your balance.</p>
-      </PageBanner>
-      <section className="section inner">
-        <div className="wrap auth-wrap">
-          <Suspense fallback={<div className="panel auth-panel" />}>
+      <section className="section inner lg">
+        <div className="wrap">
+          <Suspense fallback={<div className="lg-grid" aria-busy="true"><div className="lg-side" /><div className="lg-card" /></div>}>
             <LoginBox />
           </Suspense>
         </div>

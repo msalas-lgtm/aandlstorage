@@ -188,9 +188,13 @@ export default async function Home() {
             Storage illustrations are for visual reference.
           </p>
           <div className="pricing-contact">
-            Phone: <a href={telHref(settings.phone)}>{settings.phone}</a>
-            <span>|</span>
-            Email: <a href={`mailto:${settings.email}`}>{settings.email}</a>
+            <div className="contact-item">
+              <span>Phone:</span> <a href={telHref(settings.phone)}>{settings.phone}</a>
+            </div>
+            <span aria-hidden="true">|</span>
+            <div className="contact-item">
+              <span>Email:</span> <a href={`mailto:${settings.email}`}>{settings.email}</a>
+            </div>
           </div>
         </div>
       </section>

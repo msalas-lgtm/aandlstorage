@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { AdminIcon, type AdminIconName } from "../../../AdminIcon";
 import { Card, LinkButton, PageHeader, StatCard } from "../../../ui";
 import { formatCents, getPages, getPosts, getUnitTypes } from "@/lib/content";
+import { getAdminCounts } from "@/lib/admin/notifications";
 import { db } from "@/lib/db";
 
 // Every figure on this page is computed from your live data.
@@ -20,7 +21,7 @@ function RevenueChart({ months }: { months: { label: string; cents: number }[] }
     <svg className="adm-chart" viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Payments received by month">
       {ticks.map((tick) => (
         <g key={tick}>
-          <line x1={pad.l} x2={w - pad.r} y1={y(tick)} y2={y(tick)} stroke="#e8ecf5" />
+          <line className="adm-grid-line" x1={pad.l} x2={w - pad.r} y1={y(tick)} y2={y(tick)} />
           <text x={pad.l - 8} y={y(tick) + 4} textAnchor="end">${Math.round(tick).toLocaleString()}</text>
         </g>
       ))}
@@ -48,10 +49,10 @@ function Donut({ percent }: { percent: number }) {
   const c = 2 * Math.PI * r;
   return (
     <svg viewBox="0 0 140 140" style={{ width: 140, height: 140 }} role="img" aria-label={`${percent}% occupied`}>
-      <circle cx="70" cy="70" r={r} fill="none" stroke="#e8ecf5" strokeWidth="16" />
+      <circle className="adm-donut-track" cx="70" cy="70" r={r} fill="none" strokeWidth="16" />
       <circle cx="70" cy="70" r={r} fill="none" stroke="#ed0000" strokeWidth="16" strokeLinecap="round" strokeDasharray={`${(c * percent) / 100} ${c}`} transform="rotate(-90 70 70)" />
-      <text x="70" y="68" textAnchor="middle" style={{ font: "750 26px var(--font-manrope), sans-serif", fill: "#25365f" }}>{percent}%</text>
-      <text x="70" y="88" textAnchor="middle" style={{ font: "600 11px var(--font-dm-sans), sans-serif", fill: "#7a86a3" }}>occupied</text>
+      <text className="adm-donut-val" x="70" y="68" textAnchor="middle" style={{ font: "750 26px var(--font-manrope), sans-serif" }}>{percent}%</text>
+      <text x="70" y="88" textAnchor="middle" style={{ font: "600 11px var(--font-dm-sans), sans-serif", fill: "var(--a-faint)" }}>occupied</text>
     </svg>
   );
 }
@@ -68,23 +69,19 @@ const ago = (iso: string) => {
 export default async function DashboardPage() {
   await connection();
   const client = db();
-  const today = new Date().toISOString().slice(0, 10);
   const now = new Date();
   const monthStart = (back: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1));
   const since = monthStart(11).toISOString();
   const head = (table: string) => client.from(table).select("*", { count: "exact", head: true });
 
-  const [posts, types, pages, payments, ledger, rentalsRes, waiting, newMessages, pending, tasksDue, customersCount, recentPayments, recentRentals, recentMessages, credits] = await Promise.all([
+  const [posts, types, pages, payments, ledger, rentalsRes, counts, customersCount, recentPayments, recentRentals, recentMessages, credits] = await Promise.all([
     getPosts(),
     getUnitTypes(),
     getPages(),
     client.from("payments").select("amount_cents,created_at").gte("created_at", since).limit(10000).then((r) => r.data ?? []),
     client.from("ledger_entries").select("customer_id,amount_cents,tax_cents,paid_cents").limit(20000).then((r) => r.data ?? []),
     client.from("rentals").select("monthly_rent_cents").is("ended_on", null).eq("confirmed", true).then((r) => r.data ?? []),
-    head("waiting_list").eq("status", "waiting").then((r) => r.count ?? 0),
-    head("contact_messages").eq("status", "new").then((r) => r.count ?? 0),
-    head("rentals").eq("confirmed", false).is("ended_on", null).then((r) => r.count ?? 0),
-    head("tasks").is("done_at", null).or(`due_on.is.null,due_on.lte.${today}`).then((r) => r.count ?? 0),
+    getAdminCounts(),
     head("customers").eq("archived", false).then((r) => r.count ?? 0),
     client.from("payments").select("amount_cents,method,created_at,customers(full_name)").order("created_at", { ascending: false }).limit(4).then((r) => r.data ?? []),
     client.from("rentals").select("unit_name,created_at,customers(full_name)").order("created_at", { ascending: false }).limit(4).then((r) => r.data ?? []),
@@ -104,6 +101,8 @@ export default async function DashboardPage() {
   const thisMonth = months[11].cents;
   const lastMonth = months[10].cents;
   const change = lastMonth > 0 ? Math.round(((thisMonth - lastMonth) / lastMonth) * 100) : null;
+
+  const { waiting, messages: newMessages, reservations: pending, tasksDue } = counts;
 
   // Occupancy from the units.
   const declared = types.reduce((sum, type) => sum + type.units, 0);
@@ -146,6 +145,14 @@ export default async function DashboardPage() {
         }
       />
 
+      <nav className="adm-quick" aria-label="Quick actions">
+        <Link href="/admin/customers/make_payment"><span className="adm-dot"><AdminIcon name="money" size={18} /></span>Take a payment</Link>
+        <Link href="/admin/customer_profile_forms/new"><span className="adm-dot"><AdminIcon name="users" size={18} /></span>New customer</Link>
+        <Link href="/admin/units/new"><span className="adm-dot"><AdminIcon name="box" size={18} /></span>New unit</Link>
+        <Link href="/admin/quotes/new"><span className="adm-dot"><AdminIcon name="file" size={18} /></span>New quote</Link>
+        <Link href="/admin/site_map"><span className="adm-dot"><AdminIcon name="home" size={18} /></span>Site map</Link>
+      </nav>
+
       <div className="adm-grid cols-4">
         <StatCard
           label="Received this month"
@@ -186,7 +193,7 @@ export default async function DashboardPage() {
                   <b><Link href={item.href}>{item.title}</Link></b>
                   <span>{item.text}</span>
                 </div>
-                <em>{item.value}</em>
+                <em className={`adm-count${item.value > 0 ? " is-hot" : ""}`}>{item.value}</em>
               </li>
             ))}
           </ul>
@@ -195,12 +202,12 @@ export default async function DashboardPage() {
           {activity.length === 0 ? (
             <p className="adm-stat-hint">Nothing yet. Payments, new rentals and website messages appear here.</p>
           ) : (
-            <ul className="adm-list">
+            <ul className="adm-list adm-feed">
               {activity.map((item) => (
                 <li key={`${item.title}-${item.at}-${item.text}`}>
                   <span className="adm-dot"><AdminIcon name={item.icon} size={16} /></span>
                   <div><b>{item.title}</b><span>{item.text}</span></div>
-                  <em style={{ color: "#7a86a3", fontWeight: 500 }}>{ago(item.at)}</em>
+                  <em className="adm-sub-faint">{ago(item.at)}</em>
                 </li>
               ))}
             </ul>

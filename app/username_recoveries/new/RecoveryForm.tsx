@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
+import { Honeypot } from "@/app/components/Honeypot";
 import { keepValues } from "@/lib/keep-form-values";
 import { recoverUsernameAction, type RecoveryState } from "./actions";
 
@@ -25,6 +26,8 @@ export function RecoveryForm() {
 
   return (
     <form className="contact-form auth-form" action={action} onSubmit={keepValues(action)}>
+      {/* Spam trap: real visitors never see or fill this field. */}
+      <Honeypot />
       <div className="field">
         <label htmlFor="email">Email address</label>
         <input id="email" name="email" type="email" autoComplete="email" required />

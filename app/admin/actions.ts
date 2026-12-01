@@ -2,7 +2,8 @@
 
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
-import { adminConfigured, checkAdminLogin, currentAdmin, endSession, generatePassword, requireAdmin, requireOwner, startSession } from "@/lib/admin/auth";
+import { adminConfigured, checkAdminLogin, currentAdmin, endSession, generatePassword, requireAdmin, requireAdminRole, startSession } from "@/lib/admin/auth";
+import { isRole, isStaffRole } from "@/lib/admin/roles";
 import { sniffImageExtension } from "@/lib/admin/image-sniff";
 import { sessionVersion } from "@/lib/admin/token";
 import { CONTENT_TAG, type HoursRow, type SiteSettings } from "@/lib/content";
@@ -56,7 +57,7 @@ export async function logoutAction() {
 /* ---------- Website > Pages ---------- */
 
 export async function savePageAction(_prev: ActionState, data: FormData): Promise<ActionState> {
-  await requireAdmin();
+  await requireAdminRole();
   const path = text(data, "path");
   const title = text(data, "title");
   if (!title) return fail("Please include a page title.");
@@ -104,7 +105,7 @@ const publishedAt = (isoDate: string) => {
 };
 
 export async function savePostAction(_prev: ActionState, data: FormData): Promise<ActionState> {
-  await requireAdmin();
+  await requireAdminRole();
   const original = text(data, "originalSlug");
   const slug = original || text(data, "slug");
   const title = text(data, "title");
@@ -145,7 +146,7 @@ export async function savePostAction(_prev: ActionState, data: FormData): Promis
 }
 
 export async function deletePostAction(data: FormData) {
-  await requireAdmin();
+  await requireAdminRole();
   await db().from("blog_posts").delete().eq("slug", text(data, "slug"));
   publish();
   redirect("/admin/blog_posts?deleted=1");
@@ -154,7 +155,7 @@ export async function deletePostAction(data: FormData) {
 /* ---------- Settings (website, contact, notifications) ---------- */
 
 export async function saveSettingsAction(_prev: ActionState, data: FormData): Promise<ActionState> {
-  await requireAdmin();
+  await requireAdminRole();
   const section = text(data, "section");
   const client = db();
   const { data: row, error: readError } = await client.from("site_settings").select("data").eq("id", 1).single();
@@ -241,7 +242,7 @@ export async function saveSettingsAction(_prev: ActionState, data: FormData): Pr
 /* ---------- Units > Unit Types ---------- */
 
 export async function saveUnitTypeAction(_prev: ActionState, data: FormData): Promise<ActionState> {
-  await requireAdmin();
+  await requireAdminRole();
   const id = Number(text(data, "id"));
   const price = Number(text(data, "price").replace(/[^0-9.]/g, ""));
   if (!Number.isFinite(price) || price <= 0) return fail("Please include a monthly price.");
@@ -279,7 +280,7 @@ export async function saveUnitTypeAction(_prev: ActionState, data: FormData): Pr
 const IMAGE_TYPES: Record<string, string> = { "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif" };
 
 export async function uploadImageAction(_prev: ActionState, data: FormData): Promise<ActionState> {
-  await requireAdmin();
+  await requireAdminRole();
   const file = data.get("file");
   if (!(file instanceof File) || file.size === 0) return fail("Please choose an image to upload.");
   const extension = IMAGE_TYPES[file.type];
@@ -305,7 +306,7 @@ export async function uploadImageAction(_prev: ActionState, data: FormData): Pro
 }
 
 export async function deleteImageAction(data: FormData) {
-  await requireAdmin();
+  await requireAdminRole();
   const name = text(data, "name").split("/").pop() ?? "";
   const client = db();
   if (name) {
@@ -317,7 +318,7 @@ export async function deleteImageAction(data: FormData) {
 }
 
 export async function saveImageMetaAction(_prev: ActionState, data: FormData): Promise<ActionState> {
-  await requireAdmin();
+  await requireAdminRole();
   const key = text(data, "key");
   if (!/^[\w./-]+$/.test(key) || key.includes("..")) return fail("Unknown image.");
   const { error } = await db()
@@ -509,6 +510,10 @@ export async function saveUnitAction(_prev: ActionState, data: FormData): Promis
     updated_at: new Date().toISOString(),
   };
   const client = db();
+  if (id && status !== "rented" && status !== "reserved") {
+    const { count } = await client.from("rentals").select("id", { count: "exact", head: true }).eq("unit_id", Number(id)).is("ended_on", null);
+    if ((count ?? 0) > 0) return fail("This unit has an active rental. End the rental on the customer's page first, then change the unit's status.");
+  }
   if (!id) {
     const { data: created, error } = await client.from("units").insert(row).select("id").single();
     if (error) return fail(error.code === "23505" ? "A unit with that number already exists." : `Couldn't create the unit: ${error.message}`);
@@ -562,24 +567,69 @@ export async function deleteUnitAction(data: FormData) {
   redirect("/admin/units/list");
 }
 
-/* ---------- Users & Roles (admin accounts) ---------- */
+/* ---------- Users & Roles ---------- */
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// Creates an admin login with a generated password. The password is shown once and never stored in plain text.
-export async function createAdminUserAction(_prev: ActionState, data: FormData): Promise<ActionState> {
-  await requireOwner();
+// True when the database doesn't have the admin_users.role column yet (the one-time update in supabase/schema-phase8.sql).
+const missingRoleColumn = (error: { code?: string; message?: string }) =>
+  /role/i.test(error.message ?? "") && (error.code === "PGRST204" || /column|schema cache/i.test(error.message ?? ""));
+
+// Creates a login with a generated password, shown once and never stored in plain text.
+//   admin / manager -> an admin_users account that signs in at /admin/login
+//   client          -> a customer account that signs in at /login
+// Only admins can do this, and the role must be one of the three.
+export async function createUserAction(_prev: ActionState, data: FormData): Promise<ActionState> {
+  await requireAdminRole();
+  const role = text(data, "role");
+  if (!isRole(role)) return fail("Please choose a role: Admin, Manager or Client.");
   const email = text(data, "email").toLowerCase();
   const name = text(data, "name");
-  if (!EMAIL.test(email)) return fail("Please include a valid email address.");
+  if (!EMAIL.test(email) || email.length > 254) return fail("Please include a valid email address.");
+  if (name.length > 120) return fail("That name is too long.");
 
   const password = generatePassword();
-  const { error } = await db().from("admin_users").insert({ email, name, password_hash: hashPassword(password) });
+  const passwordHash = hashPassword(password);
+
+  if (role === "client") {
+    const username = text(data, "username").toLowerCase();
+    if (!name) return fail("Please include the client's full name.");
+    if (!USERNAME.test(username)) return fail("The username needs 3 to 40 letters, numbers, dots, dashes or underscores.");
+    const { error } = await db().from("customers").insert({
+      full_name: name, username, email, password_hash: passwordHash,
+      phone: "", cell_phone: "", address: "", city: "", state: "", zip: "", notes: "",
+    });
+    if (error) return fail(error.code === "23505" ? "That username is already taken." : `Couldn't create the client: ${error.message}`);
+    revalidatePath("/admin/users");
+    revalidatePath("/admin/customers");
+    return ok(`Created client ${name}. Username: ${username}   Password: ${password}   (copy it now, it won't be shown again). They sign in at /login.`);
+  }
+
+  let { error } = await db().from("admin_users").insert({ email, name, role, password_hash: passwordHash });
+  if (error && missingRoleColumn(error)) {
+    // The database hasn't had the role column added yet. Admins can still be created (they are admins by default);
+    // managers can't exist without it.
+    if (role === "manager") {
+      return fail("Manager accounts need a one-time database update first: run supabase/schema-phase8.sql in the Supabase SQL editor, then try again.");
+    }
+    ({ error } = await db().from("admin_users").insert({ email, name, password_hash: passwordHash }));
+  }
   if (error) {
-    return fail(error.code === "23505" ? "An admin with that email already exists." : `Couldn't create the admin: ${error.message}`);
+    return fail(error.code === "23505" ? "A user with that email already exists." : `Couldn't create the user: ${error.message}`);
   }
   revalidatePath("/admin/users");
-  return ok(`Created ${email}. Password: ${password}   (copy it now, it won't be shown again)`);
+  return ok(`Created ${role} ${email}. Password: ${password}   (copy it now, it won't be shown again). They sign in at /admin/login.`);
+}
+
+// Changes an admin or manager between the two staff roles. You can't change your own role.
+export async function setUserRoleAction(data: FormData) {
+  await requireAdminRole();
+  const me = await currentAdmin();
+  const id = Number(text(data, "id"));
+  const role = text(data, "role");
+  if (!isStaffRole(role) || !Number.isInteger(id) || me?.id === id) return;
+  await db().from("admin_users").update({ role }).eq("id", id);
+  revalidatePath("/admin/users");
 }
 
 // A signed-in admin chooses their own new password (must confirm the current one).
@@ -613,7 +663,7 @@ export async function changeOwnPasswordAction(_prev: ActionState, data: FormData
 }
 
 export async function resetAdminPasswordAction(_prev: ActionState, data: FormData): Promise<ActionState> {
-  await requireOwner();
+  await requireAdminRole();
   const id = Number(text(data, "id"));
   const password = generatePassword();
   const { data: rows, error } = await db()
@@ -626,13 +676,13 @@ export async function resetAdminPasswordAction(_prev: ActionState, data: FormDat
 }
 
 export async function setAdminUserDisabledAction(data: FormData) {
-  await requireOwner();
+  await requireAdminRole();
   await db().from("admin_users").update({ disabled: text(data, "disabled") === "yes" }).eq("id", Number(text(data, "id")));
   revalidatePath("/admin/users");
 }
 
 export async function deleteAdminUserAction(data: FormData) {
-  await requireOwner();
+  await requireAdminRole();
   const me = await currentAdmin();
   const id = Number(text(data, "id"));
   if (me?.id === id) return; // you can't delete the account you're using
@@ -702,7 +752,7 @@ export async function setCustomerAccessAction(_prev: ActionState, data: FormData
 /* ---------- Simple lists (fees, taxes, promotions, products, templates, late rules) ---------- */
 
 export async function saveEntityAction(_prev: ActionState, data: FormData): Promise<ActionState> {
-  await requireAdmin();
+  await requireAdminRole();
   const config = entityFor(text(data, "entity"));
   if (!config) return fail("Unknown list.");
   const parsed = parseEntity(config, data);
@@ -719,7 +769,7 @@ export async function saveEntityAction(_prev: ActionState, data: FormData): Prom
 }
 
 export async function deleteEntityAction(data: FormData) {
-  await requireAdmin();
+  await requireAdminRole();
   const config = entityFor(text(data, "entity"));
   if (!config) return;
   await db().from(config.table).delete().eq("id", Number(text(data, "id")));
@@ -833,7 +883,7 @@ export async function runRentBillingAction(_prev: ActionState, data: FormData): 
 
 // Charges the saved card of every customer with automatic payments on who owes money (real charges, through Stripe).
 export async function runAutopayAction(_prev: ActionState, data: FormData): Promise<ActionState> {
-  await requireAdmin();
+  await requireAdminRole();
   if (text(data, "confirm") !== "yes") return fail("Please try again.");
   if (!stripeConfigured()) return fail("Stripe isn't set up yet. Add the Stripe keys first.");
   const result = await runAutopay();
@@ -861,7 +911,7 @@ export async function applyLateFeesAction(_prev: ActionState, data: FormData): P
 /* ---------- Mass edit rental prices ---------- */
 
 export async function applyRateChangeAction(_prev: ActionState, data: FormData): Promise<ActionState> {
-  await requireAdmin();
+  await requireAdminRole();
   const typeId = Number(text(data, "typeId"));
   const mode = text(data, "mode") === "amount" ? "amount" : "percent";
   const value = Number(text(data, "value"));
@@ -914,7 +964,7 @@ function parseCsv(textValue: string) {
 
 // Creates customers from a CSV. They get login switched off and no password; nothing is emailed.
 export async function importCustomersAction(_prev: ActionState, data: FormData): Promise<ActionState> {
-  await requireAdmin();
+  await requireAdminRole();
   const file = data.get("file");
   const pasted = String(data.get("csv") ?? "");
   const content = file instanceof File && file.size > 0 ? await file.text() : pasted;
