@@ -1,9 +1,8 @@
 import type Stripe from "stripe";
 import { saveAutopayCard } from "@/lib/autopay";
-import { applyPayment, money } from "@/lib/billing";
 import { db } from "@/lib/db";
-import { sendEmail } from "@/lib/notify";
 import { stripe, stripeConfigured } from "@/lib/stripe";
+import { recordPaidSession } from "@/lib/stripe-sync";
 
 // Stripe calls this after a customer pays. It is the only place an online card payment is recorded.
 // Every call is checked against STRIPE_WEBHOOK_SECRET, so nobody else can fake a payment.
@@ -48,34 +47,9 @@ export async function POST(request: Request) {
 
   if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
     const session = event.data.object as Stripe.Checkout.Session;
-    if (session.mode === "payment" && session.payment_status === "paid") {
-      const customerId = Number(session.client_reference_id);
-      const cents = session.amount_total ?? 0;
-      if (!Number.isInteger(customerId) || customerId <= 0 || cents <= 0 || session.currency !== "usd") {
-        console.error("Stripe webhook: ignored a session with unusable details", session.id);
-        return new Response("ok");
-      }
-
-      const { data: customer } = await db().from("customers").select("full_name").eq("id", customerId).maybeSingle();
-      if (!customer) {
-        console.error("Stripe webhook: unknown customer for session", session.id);
-        return new Response("ok");
-      }
-
-      const intent = typeof session.payment_intent === "string" ? session.payment_intent : (session.payment_intent?.id ?? "");
-      const result = await applyPayment(customerId, cents, "card", intent ? `Stripe ${intent}` : "Stripe", { sessionId: session.id, paymentIntent: intent });
-      // A failure here returns 500 so Stripe tries again later; nothing is lost.
-      if (result.error) {
-        console.error("Stripe webhook: couldn't record payment", session.id, result.error);
-        return new Response("Could not record payment", { status: 500 });
-      }
-      if (!result.duplicate) {
-        await sendEmail({
-          subject: `Online payment received: ${money(cents)} (${customer.full_name})`,
-          text: `${customer.full_name} paid ${money(cents)} by card online.\n\nIt was applied to their account automatically. See Admin > Customers.`,
-        });
-      }
-    }
+    // The same routine the customer pages use, so a payment is recorded once however it is noticed.
+    // A failure returns 500 so Stripe tries again later; nothing is lost.
+    if ((await recordPaidSession(session)) === "error") return new Response("Could not record payment", { status: 500 });
   }
 
   return new Response("ok");

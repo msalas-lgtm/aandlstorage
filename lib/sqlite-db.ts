@@ -483,6 +483,11 @@ class Builder implements PromiseLike<Result> {
     this.max = count;
     return this;
   }
+  // Supabase's client lets a query carry an abort signal (used to skip Next.js's per-render read reuse). SQLite reads are
+  // never reused, so here it does nothing and just keeps the same code working on both databases.
+  abortSignal(_signal?: AbortSignal) {
+    return this;
+  }
   range(from: number, to: number) {
     this.skip = from;
     this.max = to - from + 1;

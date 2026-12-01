@@ -63,12 +63,15 @@ export function summarize(rows: LedgerRow[], creditCents: number): Billing {
   };
 }
 
-export async function getBilling(customerId: number): Promise<Billing> {
+// `fresh` re-reads the account even if it was already read earlier in the same page render. Next.js reuses the result of an
+// identical database read within one render, so without this a balance read again right after a payment was recorded would
+// still show the old, unpaid amount. An abort signal is what tells Next.js not to reuse the earlier result.
+export async function getBilling(customerId: number, options: { fresh?: boolean } = {}): Promise<Billing> {
   const client = db();
-  const [{ data: rows }, { data: customer }] = await Promise.all([
-    client.from("ledger_entries").select("*").eq("customer_id", customerId),
-    client.from("customers").select("credit_cents").eq("id", customerId).maybeSingle(),
-  ]);
+  const signal = options.fresh ? new AbortController().signal : undefined;
+  const ledger = client.from("ledger_entries").select("*").eq("customer_id", customerId);
+  const credit = client.from("customers").select("credit_cents").eq("id", customerId);
+  const [{ data: rows }, { data: customer }] = await Promise.all([signal ? ledger.abortSignal(signal) : ledger, (signal ? credit.abortSignal(signal) : credit).maybeSingle()]);
   return summarize((rows ?? []) as LedgerRow[], customer?.credit_cents ?? 0);
 }
 
@@ -88,8 +91,26 @@ export async function addCharge(
   });
 }
 
+// Payments for the same customer are applied one at a time (within this server), so two payments that arrive together
+// can't both read the same unpaid charges and overwrite each other.
+const customerLocks = new Map<number, Promise<unknown>>();
+async function withCustomerLock<T>(customerId: number, task: () => Promise<T>): Promise<T> {
+  const previous = customerLocks.get(customerId) ?? Promise.resolve();
+  const next = previous.catch(() => {}).then(task);
+  customerLocks.set(customerId, next);
+  try {
+    return await next;
+  } finally {
+    if (customerLocks.get(customerId) === next) customerLocks.delete(customerId);
+  }
+}
+
 // Records a payment and applies it: credit first, then the oldest charges, then any leftover becomes credit.
 // For Stripe payments, `stripe` carries the Checkout session id: a unique index makes a repeated confirmation a no-op (duplicate: true).
+//
+// Every change is checked against what was read, so a payment recorded at the same moment on another server can't be
+// overwritten or lost: a charge is only updated if nobody else has changed it, and the credit is changed by the amount
+// this payment adds or uses (not set to a total), so simultaneous payments add up correctly.
 export async function applyPayment(
   customerId: number,
   amountCents: number,
@@ -97,29 +118,61 @@ export async function applyPayment(
   note = "",
   stripe?: { sessionId: string; paymentIntent: string },
 ) {
-  const client = db();
-  const { error } = await client.from("payments").insert({
-    customer_id: customerId,
-    amount_cents: amountCents,
-    method,
-    note,
-    ...(stripe ? { stripe_session_id: stripe.sessionId, stripe_payment_intent: stripe.paymentIntent } : {}),
+  return withCustomerLock(customerId, async () => {
+    const client = db();
+    const { error } = await client.from("payments").insert({
+      customer_id: customerId,
+      amount_cents: amountCents,
+      method,
+      note,
+      ...(stripe ? { stripe_session_id: stripe.sessionId, stripe_payment_intent: stripe.paymentIntent } : {}),
+    });
+    if (error) return stripe && error.code === "23505" ? { error: null, duplicate: true } : { error: error.message, duplicate: false };
+
+    const { data: customer } = await client.from("customers").select("credit_cents").eq("id", customerId).maybeSingle();
+    const startCredit = customer?.credit_cents ?? 0;
+    const { data: rows } = await client.from("ledger_entries").select("*").eq("customer_id", customerId);
+    const billing = summarize((rows ?? []) as LedgerRow[], 0);
+
+    let available = startCredit + amountCents;
+    for (const charge of billing.charges) {
+      if (available <= 0) break;
+      let due = charge.dueCents;
+      let paid = charge.paidCents;
+      for (let attempt = 0; attempt < 4 && due > 0 && available > 0; attempt += 1) {
+        const pay = Math.min(due, available);
+        const { data: updated } = await client.from("ledger_entries").update({ paid_cents: paid + pay }).eq("id", charge.id).eq("paid_cents", paid).select("id");
+        if (updated?.length) {
+          available -= pay;
+          break;
+        }
+        // Someone else changed this charge a moment ago: look at it again and use what is still owed.
+        const { data: fresh } = await client.from("ledger_entries").select("amount_cents,tax_cents,paid_cents").eq("id", charge.id).maybeSingle();
+        if (!fresh) break;
+        paid = fresh.paid_cents;
+        due = fresh.amount_cents + fresh.tax_cents - fresh.paid_cents;
+      }
+    }
+
+    // Whatever is left over (or whatever credit was used) changes the credit by the difference.
+    const delta = available - startCredit;
+    if (delta !== 0) {
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        const { data: current } = await client.from("customers").select("credit_cents").eq("id", customerId).maybeSingle();
+        const now = current?.credit_cents ?? 0;
+        const { data: updated } = await client
+          .from("customers")
+          .update({ credit_cents: Math.max(0, now + delta), updated_at: new Date().toISOString() })
+          .eq("id", customerId)
+          .eq("credit_cents", now)
+          .select("id");
+        if (updated?.length) break;
+      }
+    } else {
+      await client.from("customers").update({ updated_at: new Date().toISOString() }).eq("id", customerId);
+    }
+    return { error: null, duplicate: false };
   });
-  if (error) return stripe && error.code === "23505" ? { error: null, duplicate: true } : { error: error.message, duplicate: false };
-
-  const { data: customer } = await client.from("customers").select("credit_cents").eq("id", customerId).maybeSingle();
-  const { data: rows } = await client.from("ledger_entries").select("*").eq("customer_id", customerId);
-  const billing = summarize((rows ?? []) as LedgerRow[], 0);
-
-  let available = (customer?.credit_cents ?? 0) + amountCents;
-  for (const charge of billing.charges) {
-    if (available <= 0) break;
-    const pay = Math.min(charge.dueCents, available);
-    await client.from("ledger_entries").update({ paid_cents: charge.paidCents + pay }).eq("id", charge.id);
-    available -= pay;
-  }
-  await client.from("customers").update({ credit_cents: available, updated_at: new Date().toISOString() }).eq("id", customerId);
-  return { error: null, duplicate: false };
 }
 
 // Removes a charge. Whatever was already paid toward it goes back to the customer as credit.

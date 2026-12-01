@@ -12,7 +12,7 @@ import { entityFor, parseEntity } from "@/lib/admin/entities";
 import { addCharge, applyPayment, voidCharge } from "@/lib/billing";
 import { applyLateFees, runRentBilling } from "@/lib/billing-run";
 import { runAutopay } from "@/lib/autopay";
-import { stripeConfigured } from "@/lib/stripe";
+import { stripe, stripeConfigured } from "@/lib/stripe";
 import { clearLoginMisses, loginLocked, recordLoginMiss } from "@/lib/rate-limit";
 import { hashPassword, passwordProblem, verifyPassword } from "@/lib/tenant/password";
 
@@ -688,6 +688,35 @@ export async function deleteAdminUserAction(data: FormData) {
   if (me?.id === id) return; // you can't delete the account you're using
   await db().from("admin_users").delete().eq("id", id);
   revalidatePath("/admin/users");
+}
+
+// Permanently deletes a customer, their rentals, charges and payment history (all of those are removed with the customer).
+// Admins only. A customer who still has an active rental can't be deleted: end the rental first, so the unit is freed
+// properly. Their saved card in Stripe (if any) is removed too. To hide someone but keep their history, archive them instead.
+export async function deleteCustomerAction(data: FormData) {
+  await requireAdminRole();
+  const id = Number(text(data, "id"));
+  if (!Number.isInteger(id) || id <= 0) return;
+  const client = db();
+  const { data: customer } = await client.from("customers").select("id,stripe_customer_id").eq("id", id).maybeSingle();
+  if (!customer) redirect("/admin/customers");
+
+  const { count: active } = await client.from("rentals").select("id", { count: "exact", head: true }).eq("customer_id", id).is("ended_on", null);
+  if ((active ?? 0) > 0) redirect(`/admin/customers/${id}/edit?blocked=rentals`);
+
+  const { error } = await client.from("customers").delete().eq("id", id);
+  if (error) redirect(`/admin/customers/${id}/edit?blocked=error`);
+
+  if (customer.stripe_customer_id && stripeConfigured()) {
+    try {
+      await stripe().customers.del(customer.stripe_customer_id);
+    } catch (problem) {
+      console.error("Couldn't remove the Stripe customer", customer.stripe_customer_id, problem instanceof Error ? problem.message : problem);
+    }
+  }
+  revalidatePath("/admin/customers");
+  revalidatePath("/admin/reports/dashboard");
+  redirect("/admin/customers?deleted=1");
 }
 
 /* ---------- Billing (charges and payments on a customer) ---------- */

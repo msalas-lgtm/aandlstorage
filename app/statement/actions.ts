@@ -2,9 +2,9 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getBilling } from "@/lib/billing";
 import { getSettings } from "@/lib/content";
 import { stripe, stripeConfigured, returnBaseUrl } from "@/lib/stripe";
+import { expireOpenSessions, getBillingSynced } from "@/lib/stripe-sync";
 import { requireTenant } from "@/lib/tenant/session";
 
 // "checkout" means the payment popup should open: it carries the Checkout session secret and the publishable key.
@@ -12,18 +12,13 @@ export type PayState = { status: "idle" | "info" | "error" | "checkout"; message
 
 const MIN_CENTS = 50; // Stripe's minimum charge
 
-// Starts a Stripe Checkout payment. The customer comes from their signed-in session (never from the form),
-// the amount is checked against what they actually owe, and the payment is only recorded later when Stripe's
-// signed webhook confirms it (app/api/stripe/webhook/route.ts), never from the browser.
-export async function proceedToPaymentAction(_prev: PayState, data: FormData): Promise<PayState> {
+// Starts a Stripe Checkout payment for the customer's FULL amount due. Neither the customer nor the amount comes
+// from the form: the customer is the signed-in session, and the amount is worked out here from their account, so it
+// can't be changed from the browser. The payment is only recorded later when Stripe's signed webhook confirms it
+// (app/api/stripe/webhook/route.ts), never from the browser.
+export async function proceedToPaymentAction(_prev: PayState, _data: FormData): Promise<PayState> {
   const tenant = await requireTenant();
   const settings = await getSettings();
-
-  const amount = Number(String(data.get("amount") ?? "").replace(/[^0-9.]/g, ""));
-  if (!Number.isFinite(amount) || amount <= 0) {
-    return { status: "error", message: "Please enter the amount you want to pay." };
-  }
-  const cents = Math.round(amount * 100);
 
   if (!stripeConfigured()) {
     return {
@@ -32,11 +27,14 @@ export async function proceedToPaymentAction(_prev: PayState, data: FormData): P
     };
   }
 
-  const billing = await getBilling(tenant.id);
-  if (billing.amountDueCents <= 0) return { status: "error", message: "Nothing is due right now." };
-  if (cents < MIN_CENTS) return { status: "error", message: "The smallest online payment is $0.50." };
-  if (cents > billing.amountDueCents) {
-    return { status: "error", message: "That is more than the amount due. Please enter the amount due or less." };
+  // Check with Stripe first: a payment made a moment ago (even in another tab) is recorded now, so the amount below is
+  // never something that has already been paid. Any payment form still open is closed so only one can be paid.
+  const billing = await getBillingSynced(tenant.id);
+  const cents = billing.amountDueCents;
+  if (cents <= 0) return { status: "error", message: "Nothing is due right now. If you just paid, your payment is already on your account." };
+  await expireOpenSessions(tenant.id);
+  if (cents < MIN_CENTS) {
+    return { status: "error", message: `Amounts under $0.50 can't be paid online. Please call the office at ${settings.phone}.` };
   }
 
   const host = (await headers()).get("host");

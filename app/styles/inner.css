@@ -544,3 +544,8 @@ a.tile .tile-hint:after{content:" \2192"}
 
 /* comfortable tap targets */
 .rent-back,.pcard-foot .plink{display:inline-flex;align-items:center;min-height:44px}
+
+/* Statement: the amount is fixed to the full amount due */
+.money-input.is-locked input{background:#eef1f7;color:#25365f;font-weight:750;cursor:not-allowed;border-color:#d5dcec}
+.money-input.is-locked span{color:#25365f}
+.amount-note{display:block;margin-top:8px;font-size:12.5px;color:#596574;line-height:1.5}

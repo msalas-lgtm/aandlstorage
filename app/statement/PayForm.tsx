@@ -15,11 +15,13 @@ export function PayForm({ amountDue }: { amountDue: string }) {
       <form action={action} onSubmit={keepValues(action)}>
         <div className="pcard-body">
           <div className="field">
-            <label htmlFor="amount">Amount</label>
-            <div className="money-input">
+            <label htmlFor="amount">Amount due</label>
+            {/* Filled in for the customer and locked. The server works out the amount itself, so this is only a display. */}
+            <div className="money-input is-locked">
               <span aria-hidden="true">$</span>
-              <input id="amount" name="amount" type="number" step="0.01" min="0.01" inputMode="decimal" placeholder={amountDue} required />
+              <input id="amount" type="text" value={amountDue} readOnly aria-readonly="true" tabIndex={-1} />
             </div>
+            <small className="amount-note">The full amount due, after any credit. It is filled in for you and can&apos;t be changed.</small>
           </div>
           {state.message && (
             <p className={`form-note ${state.status === "error" ? "error" : "ok"}`} role="status">
@@ -28,7 +30,7 @@ export function PayForm({ amountDue }: { amountDue: string }) {
           )}
         </div>
         <div className="pcard-foot pcard-foot-split">
-          <button className="button primary" type="submit" disabled={pending}>
+          <button className="button primary" type="submit" disabled={pending || Number(amountDue) <= 0}>
             {pending ? "One moment..." : "Proceed to Payment"}
           </button>
           <Link className="button navy" href="/statement/download" prefetch={false}>

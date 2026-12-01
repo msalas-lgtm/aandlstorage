@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { PortalPage, portalMetadata } from "@/app/components/PortalPage";
 import { Icon } from "@/app/components/Icon";
-import { getBilling, money } from "@/lib/billing";
+import { money } from "@/lib/billing";
+import { getBillingSynced } from "@/lib/stripe-sync";
 import { getSettings, telHref } from "@/lib/content";
 import { db } from "@/lib/db";
 import type { Tenant } from "@/lib/tenant/session";
@@ -13,7 +14,7 @@ async function Dashboard({ tenant, searchParams }: { tenant: Tenant; searchParam
   // Waiting-list sign-ups are matched to the customer by the email on their account.
   const emails = [...new Set([tenant.email, tenant.email.toLowerCase()].filter(Boolean))];
   const [billing, settings, { data: rentals }, { data: waitlist }] = await Promise.all([
-    getBilling(tenant.id),
+    getBillingSynced(tenant.id),
     getSettings(),
     db()
       .from("rentals")

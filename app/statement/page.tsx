@@ -1,5 +1,6 @@
 import { PortalPage, portalMetadata } from "@/app/components/PortalPage";
-import { getBilling, money } from "@/lib/billing";
+import { money } from "@/lib/billing";
+import { getBillingSynced } from "@/lib/stripe-sync";
 import { PayForm } from "./PayForm";
 
 const NOTES: Record<string, string> = {
@@ -15,15 +16,15 @@ export default function StatementPage({ searchParams }: PageProps<"/statement">)
       {async (tenant) => {
         const params = await searchParams;
         const note = NOTES[params.paid === "1" ? "paid" : params.canceled === "1" ? "canceled" : ""];
-        const billing = await getBilling(tenant.id);
+        const billing = await getBillingSynced(tenant.id);
         return (
           <section className="pcard pcard-wide">
             <h2 className="pcard-head">Statement</h2>
             <div className="pcard-body">
               {note && <p className="form-note ok" role="status">{note}</p>}
               <p>
-                To make a partial or full payment towards the balance below, enter an amount and click
-                &quot;Proceed to Payment&quot;.
+                To pay your balance, click &quot;Proceed to Payment&quot;. The amount is filled in for you: it is the
+                full amount due below, after any credit.
               </p>
               <div className="ptable-wrap">
                 <table className="ptable">
@@ -62,9 +63,8 @@ export default function StatementPage({ searchParams }: PageProps<"/statement">)
                 </table>
               </div>
               <p>
-                An arbitrary payment will pay the amount towards as many due invoice line items as possible, in the
-                order of oldest first. If there is any credit it will be applied first. Then if there is any remaining
-                amount left over (or there is not enough to pay a line item in full) it will be added to the credit.
+                Your payment is applied to the oldest charges first. If you have credit on your account, it is applied
+                first.
               </p>
             </div>
             <PayForm amountDue={(billing.amountDueCents / 100).toFixed(2)} />

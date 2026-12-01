@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { Badge, Card, DataTable, LinkButton, PageHeader } from "../../ui";
+import { Badge, Card, DataTable, LinkButton, Notice, PageHeader } from "../../ui";
 import { formatCents } from "@/lib/content";
 import { db, unwrap } from "@/lib/db";
 
@@ -58,6 +58,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
         description="Your tenants. Each one can sign in to their account on the website."
         actions={<LinkButton primary icon="plus" href="/admin/customer_profile_forms/new">New Customer</LinkButton>}
       />
+      {params.deleted === "1" && <Notice tone="ok">Customer deleted.</Notice>}
       <Card>
         <form method="get" className="adm-filters">
           <div className="adm-field">

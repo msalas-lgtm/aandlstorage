@@ -1,8 +1,9 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { addChargeAction, addRentalAction, endRentalAction, recordPaymentAction, voidChargeAction } from "../../../../actions";
+import { addChargeAction, addRentalAction, deleteCustomerAction, endRentalAction, recordPaymentAction, voidChargeAction } from "../../../../actions";
 import { AdminForm, ConfirmButton } from "../../../../AdminForm";
 import { Badge, Card, DataTable, LinkButton, Notice, PageHeader } from "../../../../ui";
+import { currentAdmin } from "@/lib/admin/auth";
 import { getBilling, money } from "@/lib/billing";
 import { formatCents } from "@/lib/content";
 import { db } from "@/lib/db";
@@ -15,7 +16,7 @@ export default async function EditCustomerPage({
 }: PageProps<"/admin/customers/[id]/edit">) {
   await connection(); // always built for each request: it shows live balances and today's date
   const { id } = await params;
-  const { created } = await searchParams;
+  const { created, blocked } = await searchParams;
   const customerId = Number(id);
   if (!Number.isInteger(customerId)) notFound();
 
@@ -29,11 +30,19 @@ export default async function EditCustomerPage({
   );
   const today = new Date().toISOString().slice(0, 10);
   const billing = await getBilling(customerId);
+  const isAdmin = (await currentAdmin())?.role === "admin";
+  const [{ count: chargeCount }, { count: paymentCount }] = await Promise.all([
+    client.from("ledger_entries").select("id", { count: "exact", head: true }).eq("customer_id", customerId),
+    client.from("payments").select("id", { count: "exact", head: true }).eq("customer_id", customerId),
+  ]);
+  const activeRentals = (rentals ?? []).filter((rental) => !rental.ended_on).length;
   const { data: payments } = await client.from("payments").select("id,amount_cents,method,note,created_at").eq("customer_id", customerId).order("created_at", { ascending: false }).limit(10);
 
   return (
     <>
       <PageHeader title="Edit Customer" description={customer.full_name} actions={<LinkButton href="/admin/customers">Back to customers</LinkButton>} />
+      {blocked === "rentals" && <Notice tone="err">This customer still has an active rental, so they can&apos;t be deleted yet. Use <strong>End rental</strong> in the Rentals section first (that frees the unit), then delete them.</Notice>}
+      {blocked === "error" && <Notice tone="err">Sorry, the customer couldn&apos;t be deleted. Nothing was changed. Please try again.</Notice>}
       {created && <Notice tone="ok">Customer created. They can now sign in on the website with this username and password.</Notice>}
       <Card>
         <CustomerForm customer={customer as CustomerRow} />
@@ -188,6 +197,28 @@ export default async function EditCustomerPage({
           </AdminForm>
         </div>
       </Card>
+
+      {isAdmin && (
+        <Card title="Delete customer" subtitle="Permanently removes this customer and everything attached to them.">
+          <p className="adm-muted" style={{ margin: "0 0 14px" }}>
+            Deleting erases their profile and login, {(rentals ?? []).length} rental {(rentals ?? []).length === 1 ? "record" : "records"}, {chargeCount ?? 0} {(chargeCount ?? 0) === 1 ? "charge" : "charges"}
+            {" "}and {paymentCount ?? 0} {(paymentCount ?? 0) === 1 ? "payment" : "payments"}, and any saved card. This can&apos;t be undone. To hide someone but keep their history, tick
+            <strong> Archived</strong> above instead.
+          </p>
+          {activeRentals > 0 ? (
+            <p className="adm-muted" style={{ margin: 0 }}><strong>Not available yet:</strong> this customer has {activeRentals} active {activeRentals === 1 ? "rental" : "rentals"}. End {activeRentals === 1 ? "it" : "them"} first.</p>
+          ) : (
+            <ConfirmButton
+              action={deleteCustomerAction}
+              fields={{ id: String(customerId) }}
+              label="Delete customer"
+              small={false}
+              title={`Delete ${customer.full_name}?`}
+              message={`This permanently deletes ${customer.full_name}, their login, ${(rentals ?? []).length} rental ${(rentals ?? []).length === 1 ? "record" : "records"}, ${chargeCount ?? 0} ${(chargeCount ?? 0) === 1 ? "charge" : "charges"} and ${paymentCount ?? 0} ${(paymentCount ?? 0) === 1 ? "payment" : "payments"}${billing.amountDueCents > 0 ? `. They still owe ${money(billing.amountDueCents)}, which will be lost` : ""}. This cannot be undone. To keep their history, archive them instead.`}
+            />
+          )}
+        </Card>
+      )}
     </>
   );
 }
