@@ -141,7 +141,8 @@ async function Dashboard({ tenant, searchParams }: { tenant: Tenant; searchParam
               </div>
             </section>
           )}
-          {billing.charges.length > 0 && (
+          {/* Gone once everything is paid, including when the customer's credit covers what they owe. */}
+          {billing.amountDueCents > 0 && billing.charges.length > 0 && (
             <section className="pcard">
               <h2 className="pcard-head">Amount Due</h2>
               <div className="pcard-body">
