@@ -4,6 +4,7 @@ import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { adminConfigured, checkAdminLogin, currentAdmin, endSession, generatePassword, requireAdmin, requireAdminRole, startSession } from "@/lib/admin/auth";
 import { isRole, isStaffRole } from "@/lib/admin/roles";
+import { toE164 } from "@/lib/sms";
 import { ADMIN_NAV, ALWAYS_ON_GROUPS, ALWAYS_ON_PAGES, groupKey, pageKey } from "@/lib/admin/nav";
 import { sniffImageExtension } from "@/lib/admin/image-sniff";
 import { sessionVersion } from "@/lib/admin/token";
@@ -207,9 +208,12 @@ export async function saveSettingsAction(_prev: ActionState, data: FormData): Pr
     if (!emailOk(text(data, "notificationsEmail")) || !emailOk(text(data, "replyToEmail"))) {
       return fail("Please include valid email addresses.");
     }
+    const phone = text(data, "notificationsPhone");
+    if (phone && !toE164(phone)) return fail("Please include a valid mobile number for text alerts, like (845) 555-0100.");
     Object.assign(settings, {
       notificationsEmail: text(data, "notificationsEmail"),
       replyToEmail: text(data, "replyToEmail"),
+      notificationsPhone: phone ? toE164(phone) : "",
     });
   } else if (section === "rules") {
     const days = Number(text(data, "moveInWindowDays"));

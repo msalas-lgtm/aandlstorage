@@ -94,6 +94,7 @@ export type SiteSettings = {
   paymentMethods?: string[]; // payment methods the office accepts (shown when recording a payment)
   notificationsEmail: string;
   replyToEmail: string;
+  notificationsPhone?: string; // mobile number that is texted for every office notification (needs Twilio)
   hours: HoursRow[];
 };
 

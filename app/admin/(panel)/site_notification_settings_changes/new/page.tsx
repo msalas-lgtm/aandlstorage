@@ -3,6 +3,7 @@ import { saveSettingsAction } from "../../../actions";
 import { AdminForm } from "../../../AdminForm";
 import { Card, FieldControl, Notice, PageHeader } from "../../../ui";
 import { getSettings } from "@/lib/content";
+import { smsConfigured } from "@/lib/sms";
 
 const EMAILED = [
   ["Credit Without Payment", false], ["Daily Failed Notification Summary", true], ["Daily Lock Out", true],
@@ -28,6 +29,14 @@ export default async function NotificationSettingsPage() {
             <div className="adm-field">
               <label htmlFor="f-reply">Reply to email</label>
               <input id="f-reply" name="replyToEmail" type="email" className="adm-input" defaultValue={s.replyToEmail} required />
+            </div>
+            <div className="adm-field">
+              <label htmlFor="f-phone">Mobile number for text alerts</label>
+              <input id="f-phone" name="notificationsPhone" type="tel" className="adm-input" defaultValue={s.notificationsPhone ?? ""} placeholder="(845) 555-0100" />
+              <small>
+                Every office notification (new rental, waiting list, payment, contact message) is also texted here. Leave blank for email only.
+                {smsConfigured() ? "" : " Texting isn't switched on yet: add the Twilio keys in Vercel first."}
+              </small>
             </div>
           </div>
         </AdminForm>
