@@ -90,6 +90,7 @@ export type SiteSettings = {
   reviewUrl: string;
   loginButtonText: string;
   rules?: Partial<Rules>;
+  hiddenMenu?: string[]; // admin sidebar groups ("g:<id>") and pages ("i:<href>") switched off under Setup > Menu & Features
   paymentMethods?: string[]; // payment methods the office accepts (shown when recording a payment)
   notificationsEmail: string;
   replyToEmail: string;

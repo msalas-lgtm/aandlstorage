@@ -32,7 +32,7 @@ export default async function ReservationsPage() {
 
   return (
     <>
-      <PageHeader title="Active Reservations" description='Units rented online with "Rent Now" that are waiting for you to confirm.' />
+      <PageHeader title="Active Reservations" description='Units rented online with "Rent Now" that are being held while the customer pays. Paid rentals confirm themselves; unpaid holds are released automatically after 35 minutes.' />
       <Notice>
         {reservations.length} {reservations.length === 1 ? "reservation is" : "reservations are"} waiting. The unit is held for the customer.
         Confirm it once you have the first month&apos;s rent, or cancel it to put the unit back on the market.

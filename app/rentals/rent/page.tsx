@@ -60,8 +60,8 @@ export default function RentAsCustomerPage({ searchParams }: PageProps<"/rentals
               </p>
               {unit.description && <p>{unit.description}</p>}
               <p>
-                Choose your move-in date. This rental is added to your account, and the first month&apos;s rent
-                ({unit.price.replace(/\.00$/, "")}) shows on your statement.
+                Choose your move-in date, then pay the first month&apos;s rent ({unit.price.replace(/\.00$/, "")}) by card.
+                The unit is yours the moment your payment goes through.
               </p>
               <RentAsCustomerForm unitTypeId={unit.id} minDate={minDate} maxDate={maxDate} />
             </div>

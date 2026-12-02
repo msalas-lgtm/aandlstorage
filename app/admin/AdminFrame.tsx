@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ADMIN_NAV, findNav, flatNav, type NavItem } from "@/lib/admin/nav";
+import { findNav, flatNav, visibleNav, type NavItem } from "@/lib/admin/nav";
 import { pathAllowed, type StaffRole } from "@/lib/admin/roles";
 import { AdminIcon } from "./AdminIcon";
 import { NotificationBell } from "./NotificationBell";
@@ -32,7 +32,7 @@ function initials(name: string) {
   return letters.toUpperCase();
 }
 
-export function AdminFrame({ children, role = "admin", name = "" }: { children: ReactNode; role?: StaffRole; name?: string }) {
+export function AdminFrame({ children, role = "admin", name = "", hidden = [] }: { children: ReactNode; role?: StaffRole; name?: string; hidden?: string[] }) {
   const pathname = usePathname();
   const router = useRouter();
   const params = useSearchParams();
@@ -55,8 +55,8 @@ export function AdminFrame({ children, role = "admin", name = "" }: { children: 
 
   // The menu only lists pages this role may open. (The server blocks the rest even if the address is typed in.)
   const navGroups = useMemo(
-    () => ADMIN_NAV.map((group) => ({ ...group, items: group.items.filter((item) => item.external || pathAllowed(role, item.href)) })).filter((group) => group.items.length > 0),
-    [role],
+    () => visibleNav(hidden).map((group) => ({ ...group, items: group.items.filter((item) => item.external || pathAllowed(role, item.href)) })).filter((group) => group.items.length > 0),
+    [role, hidden],
   );
 
   const activeGroup = useMemo(() => {
@@ -67,17 +67,20 @@ export function AdminFrame({ children, role = "admin", name = "" }: { children: 
     );
   }, [pathname, search, navGroups]);
 
-  // Groups the user opened or closed by hand; otherwise the active group (and Dashboard) stay open.
-  const [open, setOpen] = useState<Record<string, boolean>>({});
+  // Only one section is open at a time. Until the user clicks a section, the one holding the current page is open;
+  // null means they closed it. Going to a page in another section opens that section again.
+  const [openId, setOpenId] = useState<string | null | undefined>(undefined);
+  useEffect(() => setOpenId(undefined), [activeGroup]);
 
   const current = findNav(pathname, search);
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return [];
+    const shown = new Set(navGroups.flatMap((group) => group.items.map((item) => item.href)));
     return flatNav()
-      .filter((item) => !item.external && pathAllowed(role, item.href) && `${item.label} ${item.group}`.toLowerCase().includes(q))
+      .filter((item) => !item.external && shown.has(item.href) && `${item.label} ${item.group}`.toLowerCase().includes(q))
       .slice(0, 8);
-  }, [query, role]);
+  }, [query, navGroups]);
 
   return (
     <div className="adm">
@@ -91,14 +94,14 @@ export function AdminFrame({ children, role = "admin", name = "" }: { children: 
           </div>
         </Link>
         {navGroups.map((group) => {
-          const expanded = open[group.id] ?? (group.id === activeGroup || group.id === "dashboard");
+          const expanded = (openId === undefined ? activeGroup : openId) === group.id;
           return (
             <div className="adm-group" key={group.id}>
               <button
                 type="button"
                 className="adm-group-btn"
                 aria-expanded={expanded}
-                onClick={() => setOpen((state) => ({ ...state, [group.id]: !expanded }))}
+                onClick={() => setOpenId(expanded ? null : group.id)}
               >
                 {group.label}
                 <AdminIcon name="chevron" size={14} />

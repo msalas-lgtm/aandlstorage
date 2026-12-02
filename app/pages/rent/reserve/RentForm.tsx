@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { StripeCheckoutDialog } from "@/app/components/StripeCheckoutDialog";
 import { Honeypot } from "@/app/components/Honeypot";
 import { keepValues } from "@/lib/keep-form-values";
 import { rentUnitAction, type RentState } from "./actions";
@@ -56,8 +57,20 @@ export function RentForm({
         </div>
       </div>
       <button className="button primary rent-submit" type="submit" disabled={pending}>
-        {pending ? "Reserving your unit..." : "Reserve This Unit"}
+        {pending ? "Holding your unit..." : "Continue to Payment"}
       </button>
+      <p className="account-note">Your unit is held for a few minutes while you pay. It is yours the moment your payment goes through.</p>
+      {state.status === "checkout" && state.clientSecret && state.publishableKey && (
+        <StripeCheckoutDialog
+          key={state.clientSecret}
+          clientSecret={state.clientSecret}
+          publishableKey={state.publishableKey}
+          title="Pay your first month's rent"
+          doneTitle="Payment received. Your unit is rented!"
+          doneText="Thank you! Your rental is confirmed and your unit is yours. Taking you to your account."
+          redirectTo="/dashboard"
+        />
+      )}
       {state.status === "error" && (
         <p className="form-note error" role="alert">
           {state.message}

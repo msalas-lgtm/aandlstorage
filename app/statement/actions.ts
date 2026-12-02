@@ -46,7 +46,7 @@ export async function proceedToPaymentAction(_prev: PayState, _data: FormData): 
   let clientSecret: string | null = null;
   try {
     const session = await stripe().checkout.sessions.create({
-      ...(popup ? { ui_mode: "embedded_page" as const, redirect_on_completion: "never" as const } : { success_url: `${base}/statement?paid=1`, cancel_url: `${base}/statement?canceled=1` }),
+      ...(popup ? { ui_mode: "embedded_page" as const, redirect_on_completion: "never" as const } : { success_url: `${base}/dashboard`, cancel_url: `${base}/statement?canceled=1` }),
       mode: "payment",
       line_items: [
         {

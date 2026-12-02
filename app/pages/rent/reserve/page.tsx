@@ -10,6 +10,7 @@ import { bookingWindow } from "@/lib/booking";
 import { getRules, getSettings, getUnitTypes, telHref } from "@/lib/content";
 import { unitArea } from "@/lib/unit-size";
 import { getCurrentTenant } from "@/lib/tenant/session";
+import { releaseExpiredHolds } from "@/lib/rental-payment";
 import { RentForm } from "./RentForm";
 
 export const metadata: Metadata = {
@@ -19,6 +20,7 @@ export const metadata: Metadata = {
 
 async function ReserveBody({ searchParams }: { searchParams: PageProps<"/pages/rent/reserve">["searchParams"] }) {
   await connection();
+  await releaseExpiredHolds(); // units held by people who never paid go back on sale
   const raw = (await searchParams).unit_type_id;
   const id = Number(Array.isArray(raw) ? raw[0] : raw);
   // Signed-in customers rent from their own dashboard, with no username or password to enter.
@@ -87,13 +89,13 @@ async function ReserveBody({ searchParams }: { searchParams: PageProps<"/pages/r
             <div className="is-total"><dt>Due to complete the rental</dt><dd>{price}</dd></div>
           </dl>
           <p className="rent-summary-note">
-            Your first month&apos;s rent is paid at the office. Online payments are coming soon, so please stop by or call{" "}
-            <a href={telHref(settings.phone)}>{settings.phone}</a>.
+            Pay your first month&apos;s rent by card to rent this unit. The unit is yours as soon as the payment goes
+            through, with nothing else to wait for. Questions? Call <a href={telHref(settings.phone)}>{settings.phone}</a>.
           </p>
           <ol className="rent-next">
-            <li><span>1</span>We reserve a unit for you right away</li>
-            <li><span>2</span>We create your online account</li>
-            <li><span>3</span>You pay your first month, we confirm your rental</li>
+            <li><span>1</span>We hold a unit for you while you pay</li>
+            <li><span>2</span>You pay your first month by card</li>
+            <li><span>3</span>Your rental confirms itself and your account is ready</li>
           </ol>
           <Link className="rent-back" href="/pages/rent#sizes">&larr; Choose a different size</Link>
         </div>

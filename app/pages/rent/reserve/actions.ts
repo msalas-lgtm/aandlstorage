@@ -2,7 +2,8 @@
 
 import { honeypotTripped } from "@/lib/honeypot";
 import { updateTag, revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { stripeConfigured } from "@/lib/stripe";
+import { HOLD_MINUTES, cancelHold, releaseExpiredHolds, startRentalCheckout } from "@/lib/rental-payment";
 import { addCharge } from "@/lib/billing";
 import { bookingWindow } from "@/lib/booking";
 import { CONTENT_TAG, getRules, getSettings, getUnitTypes } from "@/lib/content";
@@ -12,7 +13,7 @@ import { tooManyRequests } from "@/lib/rate-limit";
 import { hashPassword, passwordProblem } from "@/lib/tenant/password";
 import { startTenantSession } from "@/lib/tenant/session";
 
-export type RentState = { status: "idle" | "error"; message: string };
+export type RentState = { status: "idle" | "error" | "checkout"; message: string; clientSecret?: string; publishableKey?: string };
 
 const text = (data: FormData, key: string) => {
   const value = data.get(key);
@@ -56,9 +57,17 @@ export async function rentUnitAction(_prev: RentState, data: FormData): Promise<
   const settings = await getSettings();
   if (!type) return { status: "error", message: `That unit size isn't available online. Please call ${settings.phone}.` };
 
+  // Rentals are paid by card, so don't hold a unit if card payments can't open.
+  if (!stripeConfigured() || !process.env.STRIPE_PUBLISHABLE_KEY?.startsWith("pk_")) {
+    return { status: "error", message: `Online payments aren't available right now. Please call the office at ${settings.phone} to rent a unit.` };
+  }
+
   const client = db();
   const release = (unitId: number) =>
     client.from("units").update({ status: "vacant", updated_at: new Date().toISOString() }).eq("id", unitId);
+
+  // Units held by people who never paid go back on sale before we look for one.
+  await releaseExpiredHolds();
 
   // 1. Claim a vacant unit. The update only succeeds while the unit is still vacant, so two people
   //    renting at the same moment can never get the same unit.
@@ -138,12 +147,20 @@ export async function rentUnitAction(_prev: RentState, data: FormData): Promise<
   updateTag(CONTENT_TAG);
   revalidatePath("/pages/rent");
 
-  await sendEmail({
-    subject: `New online rental: ${type.name}, unit ${unit.name} (${name})`,
-    replyTo: email,
-    text: `A customer rented a unit online and is waiting for confirmation.\n\nUnit: ${unit.name} (${type.name}, ${type.price} / month)\nMove-in: ${moveIn}\nName: ${name}\nEmail: ${email}\nPhone: ${phone || "-"}\nUsername: ${username}\n\nConfirm it in Admin > Customers > Reservations.`,
-  });
-
+  // 4. The unit is only held for a short while: the rental completes (and confirms itself) when the first month is paid.
+  const checkout = await startRentalCheckout(customer.id, rental!.id, settings.phone);
   await startTenantSession(customer.id);
-  redirect("/dashboard?rented=1");
+  if (checkout.status === "error") {
+    // Nobody is charged: take the hold off so someone else can rent it.
+    await cancelHold(rental!.id, unit.id);
+    updateTag(CONTENT_TAG);
+    return checkout;
+  }
+
+  await sendEmail({
+    subject: `Online rental started: ${type.name}, unit ${unit.name} (${name})`,
+    replyTo: email,
+    text: `A customer is paying for a unit online. It is held for ${HOLD_MINUTES} minutes and rents itself once paid. Nothing to confirm.\n\nUnit: ${unit.name} (${type.name}, ${type.price} / month)\nMove-in: ${moveIn}\nName: ${name}\nEmail: ${email}\nPhone: ${phone || "-"}\nUsername: ${username}`,
+  });
+  return checkout;
 }

@@ -3,6 +3,7 @@ import { PortalPage, portalMetadata } from "@/app/components/PortalPage";
 import { Icon } from "@/app/components/Icon";
 import { money } from "@/lib/billing";
 import { getBillingSynced } from "@/lib/stripe-sync";
+import { HOLD_MINUTES, releaseExpiredHolds } from "@/lib/rental-payment";
 import { getSettings, telHref } from "@/lib/content";
 import { db } from "@/lib/db";
 import type { Tenant } from "@/lib/tenant/session";
@@ -10,11 +11,13 @@ import type { Tenant } from "@/lib/tenant/session";
 export const metadata = portalMetadata("Dashboard");
 
 async function Dashboard({ tenant, searchParams }: { tenant: Tenant; searchParams: PageProps<"/dashboard">["searchParams"] }) {
-  const justRented = (await searchParams).rented === "1";
   // Waiting-list sign-ups are matched to the customer by the email on their account.
   const emails = [...new Set([tenant.email, tenant.email.toLowerCase()].filter(Boolean))];
-  const [billing, settings, { data: rentals }, { data: waitlist }] = await Promise.all([
-    getBillingSynced(tenant.id),
+  // Unpaid holds past their time are released, and a payment made a moment ago is recorded (which confirms the rental)
+  // before the rentals are read below.
+  await releaseExpiredHolds();
+  const billing = await getBillingSynced(tenant.id);
+  const [settings, { data: rentals }, { data: waitlist }] = await Promise.all([
     getSettings(),
     db()
       .from("rentals")
@@ -51,13 +54,6 @@ async function Dashboard({ tenant, searchParams }: { tenant: Tenant; searchParam
 
   return (
     <>
-      {justRented && pending[0] && (
-        <p className="form-note ok account-banner" role="status">
-          Your unit is reserved! Unit {pending[0].unit_name} is held for you starting {pending[0].started_on}. Your first
-          month&apos;s rent ({money(pending[0].monthly_rent_cents)}) is due to complete the rental. Call the office at{" "}
-          <a href={telHref(settings.phone)}>{settings.phone}</a> or stop by to pay. We&apos;ll confirm your rental shortly.
-        </p>
-      )}
       <div className="portal-grid">
         <div className="portal-side">
           <section className="pcard">
@@ -88,7 +84,7 @@ async function Dashboard({ tenant, searchParams }: { tenant: Tenant; searchParam
             <div className="pcard-body">
               {confirmed.length === 0 ? (
                 <p className="account-note">
-                  {pending.length > 0 ? "Your reservation is below, waiting for confirmation. " : "You have no active rentals. "}
+                  {pending.length > 0 ? "Your reservation is below, waiting for payment. " : "You have no active rentals. "}
                   <Link href="/rentals">Rent a unit</Link>
                 </p>
               ) : (
@@ -116,10 +112,11 @@ async function Dashboard({ tenant, searchParams }: { tenant: Tenant; searchParam
                           {[typeName(rental), `${money(rental.monthly_rent_cents)} / month`, rental.started_on && `Move-in ${day(rental.started_on)}`].filter(Boolean).join(" · ")}
                         </span>
                         <span className="request-sub">
-                          Pay your first month&apos;s rent at the office or call <a href={telHref(settings.phone)}>{settings.phone}</a> to complete it.
+                          Held for {HOLD_MINUTES} minutes. <Link href="/statement">Pay your first month&apos;s rent</Link> to make it yours, or call{" "}
+                          <a href={telHref(settings.phone)}>{settings.phone}</a>.
                         </span>
                       </div>
-                      <span className="rented-badge wait">Awaiting confirmation</span>
+                      <span className="rented-badge wait">Awaiting payment</span>
                     </li>
                   ))}
                   {requests.map((entry) => (

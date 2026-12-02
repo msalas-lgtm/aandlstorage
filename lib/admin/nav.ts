@@ -24,6 +24,7 @@ export const ADMIN_NAV: NavGroup[] = [
     icon: "settings",
     items: [
       { label: "Settings", href: a("/setup/settings") },
+      { label: "Menu & Features", href: a("/setup/features") },
       { label: "Users & Roles", href: a("/users") },
       { label: "Contact", href: a("/setup/contact") },
       { label: "Gate", href: a("/setup/gate") },
@@ -109,6 +110,20 @@ export const ADMIN_NAV: NavGroup[] = [
     ],
   },
 ];
+
+// What can never be switched off, so nobody can lock themselves out of the settings that bring a page back.
+export const ALWAYS_ON_GROUPS = ["setup"];
+export const ALWAYS_ON_PAGES = [a("/setup/settings"), a("/setup/features"), a("/users")];
+
+export const groupKey = (id: string) => `g:${id}`;
+export const pageKey = (href: string) => `i:${href}`;
+
+// The menu with the switched-off groups and pages taken out.
+export function visibleNav(hidden: readonly string[]): NavGroup[] {
+  return ADMIN_NAV.filter((group) => ALWAYS_ON_GROUPS.includes(group.id) || !hidden.includes(groupKey(group.id)))
+    .map((group) => ({ ...group, items: group.items.filter((item) => item.external || ALWAYS_ON_PAGES.includes(item.href) || !hidden.includes(pageKey(item.href))) }))
+    .filter((group) => group.items.length > 0);
+}
 
 export function flatNav() {
   return ADMIN_NAV.flatMap((group) => group.items.map((item) => ({ ...item, group: group.label })));

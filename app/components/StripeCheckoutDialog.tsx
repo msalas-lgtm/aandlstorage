@@ -16,7 +16,13 @@ export function StripeCheckoutDialog({
   doneTitle,
   doneText,
   refreshAfter = DEFAULT_REFRESH,
+  redirectTo,
+  redirectOnlyIfPaid = false,
 }: {
+  // With redirectTo: only leave the page when the payment went through (closing the popup unpaid just refreshes).
+  redirectOnlyIfPaid?: boolean;
+  // Where to go when the popup is closed (instead of just refreshing this page).
+  redirectTo?: string;
   clientSecret: string;
   publishableKey: string;
   title: string;
@@ -43,7 +49,7 @@ export function StripeCheckoutDialog({
         clientSecret,
         onComplete: () => {
           setDone(true);
-          for (const wait of refreshAfter) setTimeout(() => router.refresh(), wait);
+          if (!redirectTo) for (const wait of refreshAfter) setTimeout(() => router.refresh(), wait);
         },
       });
       if (cancelled) return instance.destroy();
@@ -54,10 +60,10 @@ export function StripeCheckoutDialog({
       cancelled = true;
       checkout?.destroy();
     };
-  }, [clientSecret, publishableKey, refreshAfter, router]);
+  }, [clientSecret, publishableKey, refreshAfter, redirectTo, router]);
 
   return (
-    <dialog ref={dialog} className="pay-dialog" aria-label={title} onClose={() => router.refresh()}>
+    <dialog ref={dialog} className="pay-dialog" aria-label={title} onClose={() => (redirectTo && (done || !redirectOnlyIfPaid) ? router.push(redirectTo) : router.refresh())}>
       <div className="pay-dialog-bar">
         <strong>{title}</strong>
         <button type="button" className="pay-dialog-close" onClick={() => dialog.current?.close()} aria-label="Close">

@@ -13,11 +13,13 @@ type Row = {
   ledger_entries: { amount_cents: number; tax_cents: number; paid_cents: number }[];
   archived: boolean;
   login_disabled: boolean;
-  rentals: { count: number }[];
+  rentals: { ended_on: string | null; confirmed: boolean | null }[];
 };
 
 const FILTERS = [
   ["active", "Active"],
+  ["with_rentals", "With rentals"],
+  ["no_rentals", "No rentals"],
   ["balance", "Balance due"],
   ["no_login", "Login disabled"],
   ["archived", "Archived"],
@@ -34,12 +36,12 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
 
   let query = db()
     .from("customers")
-    .select("id,full_name,username,email,phone,credit_cents,archived,login_disabled,rentals(count),ledger_entries(amount_cents,tax_cents,paid_cents)")
+    .select("id,full_name,username,email,phone,credit_cents,archived,login_disabled,rentals(ended_on,confirmed),ledger_entries(amount_cents,tax_cents,paid_cents)")
     .order("full_name")
     .limit(LIMIT);
   if (filter === "active") query = query.eq("archived", false);
   if (filter === "archived") query = query.eq("archived", true);
-  if (filter === "balance") query = query.eq("archived", false);
+  if (filter === "balance" || filter === "with_rentals" || filter === "no_rentals") query = query.eq("archived", false);
   if (filter === "no_login") query = query.eq("login_disabled", true);
   // Strip characters that have a meaning in the filter syntax before searching.
   const term = q.replace(/[,()%*\\]/g, " ").trim();
@@ -49,7 +51,13 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
   // Balance = what is still owed on their charges minus any credit.
   const balanceOf = (customer: Row) =>
     customer.ledger_entries.reduce((sum, entry) => sum + entry.amount_cents + entry.tax_cents - entry.paid_cents, 0) - customer.credit_cents;
-  const customers = filter === "balance" ? all.filter((customer) => balanceOf(customer) > 0) : all;
+  // A rental counts once it is confirmed (paid) and not ended.
+  const rentalCount = (customer: Row) => (customer.rentals ?? []).filter((rental) => !rental.ended_on && rental.confirmed !== false).length;
+  const customers =
+    filter === "balance" ? all.filter((customer) => balanceOf(customer) > 0)
+    : filter === "with_rentals" ? all.filter((customer) => rentalCount(customer) > 0)
+    : filter === "no_rentals" ? all.filter((customer) => rentalCount(customer) === 0)
+    : all;
 
   return (
     <>
@@ -85,7 +93,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
           customer.phone,
           customer.email,
           balanceOf(customer) > 0 ? <Badge key="b" tone="red">{formatCents(balanceOf(customer))}</Badge> : formatCents(Math.min(0, balanceOf(customer))),
-          customer.rentals?.[0]?.count ?? 0,
+          rentalCount(customer),
           <LinkButton key="a" small icon="edit" href={`/admin/customers/${customer.id}/edit`}>Edit</LinkButton>,
         ])}
         footer={all.length >= LIMIT ? `Showing the first ${customers.length} customers. Use Search or a filter to narrow the list.` : `${customers.length} customers`}

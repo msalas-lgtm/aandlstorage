@@ -4,6 +4,7 @@ import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { adminConfigured, checkAdminLogin, currentAdmin, endSession, generatePassword, requireAdmin, requireAdminRole, startSession } from "@/lib/admin/auth";
 import { isRole, isStaffRole } from "@/lib/admin/roles";
+import { ADMIN_NAV, ALWAYS_ON_GROUPS, ALWAYS_ON_PAGES, groupKey, pageKey } from "@/lib/admin/nav";
 import { sniffImageExtension } from "@/lib/admin/image-sniff";
 import { sessionVersion } from "@/lib/admin/token";
 import { CONTENT_TAG, type HoursRow, type SiteSettings } from "@/lib/content";
@@ -222,6 +223,18 @@ export async function saveSettingsAction(_prev: ActionState, data: FormData): Pr
       lowStockThreshold: low,
       customersCanEditProfile: data.get("customersCanEditProfile") === "on",
     };
+  } else if (section === "menu") {
+    // The form lists what stays ON; everything else is hidden. The settings pages themselves can't be switched off.
+    const shown = new Set(data.getAll("show").map(String));
+    const hidden: string[] = [];
+    for (const group of ADMIN_NAV) {
+      if (!ALWAYS_ON_GROUPS.includes(group.id) && !shown.has(groupKey(group.id))) hidden.push(groupKey(group.id));
+      for (const item of group.items) {
+        if (item.external || ALWAYS_ON_PAGES.includes(item.href)) continue;
+        if (!shown.has(pageKey(item.href))) hidden.push(pageKey(item.href));
+      }
+    }
+    settings.hiddenMenu = hidden;
   } else if (section === "payments") {
     const methods = ["cash", "check", "card", "ach", "other"].filter((method) => data.get(`method_${method}`) === "on");
     if (!methods.length) return fail("Choose at least one payment method.");

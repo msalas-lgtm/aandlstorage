@@ -45,7 +45,9 @@ export function PayForm({ amountDue }: { amountDue: string }) {
           publishableKey={state.publishableKey}
           title="Secure payment"
           doneTitle="Thank you!"
-          doneText="Your payment went through. It will show on your statement in a moment."
+          doneText="Your payment went through. Press Done to go to your dashboard."
+          redirectTo="/dashboard"
+          redirectOnlyIfPaid
         />
       )}
     </>

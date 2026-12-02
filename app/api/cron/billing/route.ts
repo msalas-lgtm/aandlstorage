@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { runAutopay } from "@/lib/autopay";
 import { runRentBilling } from "@/lib/billing-run";
+import { releaseExpiredHolds } from "@/lib/rental-payment";
 import { stripeConfigured } from "@/lib/stripe";
 
 // The daily billing job. Each day it (1) adds this month's rent charge to every active rental that doesn't have
@@ -16,6 +17,7 @@ export async function GET(request: Request) {
   const expected = Buffer.from(`Bearer ${secret}`);
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return new Response("Unauthorized", { status: 401 });
 
+  await releaseExpiredHolds();
   const month = new Date().toISOString().slice(0, 7);
   const rent = await runRentBilling(month);
   const autopay = stripeConfigured() ? await runAutopay() : null;

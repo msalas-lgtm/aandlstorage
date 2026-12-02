@@ -4,6 +4,7 @@ import { applyPayment, getBilling, money, type Billing } from "@/lib/billing";
 import { db } from "@/lib/db";
 import { sendEmail } from "@/lib/notify";
 import { stripe, stripeConfigured } from "@/lib/stripe";
+import { confirmPaidRentals } from "@/lib/rental-payment";
 
 // Records a finished Stripe Checkout payment on the customer's account. Used by the Stripe webhook AND by the customer
 // pages, so a payment is recorded even when the webhook is slow, switched off or points at the wrong address.
@@ -34,6 +35,8 @@ export async function recordPaidSession(session: Stripe.Checkout.Session): Promi
     console.error("Stripe: couldn't record payment", session.id, result.error);
     return "error";
   }
+  // A paid first month confirms the rental and rents the unit, with nobody in the office having to accept it.
+  await confirmPaidRentals(customerId);
   if (result.duplicate) return "duplicate";
   await sendEmail({
     subject: `Online payment received: ${money(cents)} (${customer.full_name})`,
