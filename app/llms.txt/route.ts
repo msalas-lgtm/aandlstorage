@@ -16,7 +16,7 @@ export async function GET() {
   const lines: string[] = [
     "# A&L Self Storage",
     "",
-    `> Self storage facility at ${settings.street}, ${settings.city}, ${settings.state} ${settings.zip} (near Poughkeepsie, Dutchess County, NY). Drive-up access, digital video surveillance, onsite security, 24-hour access, online bill pay, boxes and supplies, and a variety of unit sizes. Units can be reserved and rented online.`,
+    `> Self storage facility at ${settings.street}, ${settings.city}, ${settings.state} ${settings.zip} (serving Poughkeepsie, LaGrange, Hyde Park, Wappingers Falls and Dutchess County, NY). Drive-up access, digital video surveillance, onsite security, 24-hour access, online bill pay, boxes and supplies, and a variety of unit sizes. Units can be reserved and rented online.`,
     "",
     "## Contact and hours",
     `- Address: ${settings.street}, ${settings.city}, ${settings.state} ${settings.zip}`,

@@ -28,7 +28,7 @@ export default async function ContactPage() {
           <aside className="cx-info">
             <div className="cx-info-head">
               <span className="cx-eyebrow">We would love to hear from you!</span>
-              <h1>Self Storage Facility Serving Arlington, NY and Surrounding Areas</h1>
+              <h1>Self Storage Facility Serving Poughkeepsie, Arlington, NY and Surrounding Areas</h1>
             </div>
 
             <ul className="cx-list">

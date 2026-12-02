@@ -62,7 +62,7 @@ export default async function MapPage() {
           <div className="mapx-side">
             <div className="mapx-card prose">
               <span className="mapx-eyebrow">Conveniently Located Near You!</span>
-              <h1>Self Storage Facility in Arlington NY</h1>
+              <h1>Self Storage Facility in Poughkeepsie, NY (Arlington)</h1>
               <p>
                 A&amp;L Self Storage is conveniently located at 220 Overocker Rd,
                 Arlington, NY 12603. The facility is located in a secure location

@@ -87,15 +87,16 @@ export default async function Home() {
             <h1>
               Self Storage Facility in{" "}
               <span>
-                Arlington, NY
+                Poughkeepsie, NY
                 <span className="underline" />
               </span>
             </h1>
             <h2>Affordable Self Storage Units Near Me in Arlington</h2>
             <p>
               Looking for self storage units near me? A &amp; L Storage in
-              Poughkeepsie, NY offers a secure self storage facility with clean,
-              affordable storage units and friendly service you can trust.
+              Arlington, serving Poughkeepsie, NY, offers a secure self storage
+              facility with clean, affordable storage units and friendly service
+              you can trust.
             </p>
             <div className="actions">
               <Link className="button primary" href="/pages/rent">
@@ -206,7 +207,7 @@ export default async function Home() {
               <span className="eyebrow">OUR SELF STORAGE FACILITY</span>
               <h2>
                 Trusted Self Storage Units <br />
-                &amp; Facility in Arlington, NY
+                &amp; Facility in Poughkeepsie, NY
               </h2>
             </div>
           </div>
