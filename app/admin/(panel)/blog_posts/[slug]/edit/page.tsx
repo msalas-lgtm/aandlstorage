@@ -3,11 +3,13 @@ import { notFound } from "next/navigation";
 import { Card, LinkButton, Notice, PageHeader } from "../../../../ui";
 import { getPost } from "@/lib/content";
 import { PostForm } from "../../PostForm";
+import { requireAdminRole } from "@/lib/admin/auth";
 
 export default async function EditPostPage({
   params,
   searchParams,
 }: PageProps<"/admin/blog_posts/[slug]/edit">) {
+  await requireAdminRole();
   const { slug } = await params;
   const { created } = await searchParams;
   const post = await getPost(slug);

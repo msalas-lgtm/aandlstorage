@@ -4,8 +4,10 @@ import { AdminForm } from "../../../../AdminForm";
 import { Card, LinkButton, PageHeader } from "../../../../ui";
 import defaults from "@/content/rent-page-content.json";
 import { getPages } from "@/lib/content";
+import { requireAdminRole } from "@/lib/admin/auth";
 
 export default async function EditPagePage({ params }: PageProps<"/admin/website_pages/[page]/edit">) {
+  await requireAdminRole();
   const { page: slug } = await params;
   const path = slug === "home" ? "/" : `/pages/${slug}`;
   const page = (await getPages()).find((entry) => entry.path === path);

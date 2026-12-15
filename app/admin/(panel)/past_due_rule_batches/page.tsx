@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { EntityManager } from "../../EntityManager";
 import { Notice } from "../../ui";
+import { requireAdminRole } from "@/lib/admin/auth";
 
 export default async function LateLienPage({ searchParams }: PageProps<"/admin/past_due_rule_batches">) {
+  await requireAdminRole();
   const { edit } = await searchParams;
   return (
     <EntityManager

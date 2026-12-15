@@ -2,10 +2,12 @@ import { connection } from "next/server";
 import Link from "next/link";
 import { Badge, DataTable, LinkButton, Notice, PageHeader } from "../../ui";
 import { getPages } from "@/lib/content";
+import { requireAdminRole } from "@/lib/admin/auth";
 
 const SLUG = (path: string) => (path === "/" ? "home" : path.replace("/pages/", ""));
 
 export default async function WebsitePagesPage() {
+  await requireAdminRole();
   await connection();
   const pages = await getPages();
   return (

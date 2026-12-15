@@ -3,8 +3,10 @@ import { saveSettingsAction } from "../../../actions";
 import { AdminForm } from "../../../AdminForm";
 import { Card, PageHeader } from "../../../ui";
 import { getSettings } from "@/lib/content";
+import { requireAdminRole } from "@/lib/admin/auth";
 
 export default async function ContactSettingsPage() {
+  await requireAdminRole();
   await connection();
   const s = await getSettings();
   return (

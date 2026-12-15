@@ -3,8 +3,10 @@ import { saveSettingsAction } from "../../../actions";
 import { AdminForm } from "../../../AdminForm";
 import { Badge, Card, Notice, PageHeader } from "../../../ui";
 import { PAYMENT_METHODS, getPaymentMethods } from "@/lib/content";
+import { requireAdminRole } from "@/lib/admin/auth";
 
 export default async function PaymentProcessingPage() {
+  await requireAdminRole();
   await connection();
   const accepted = new Set((await getPaymentMethods()).map(([value]) => value as string));
   const stripeReady = Boolean(process.env.STRIPE_SECRET_KEY);

@@ -3,8 +3,10 @@ import { deleteImageAction, saveImageMetaAction, uploadImageAction } from "../..
 import { AdminForm, ConfirmButton } from "../../AdminForm";
 import { Card, DataTable, PageHeader } from "../../ui";
 import { listImages } from "@/lib/admin/images";
+import { requireAdminRole } from "@/lib/admin/auth";
 
 export default async function ImageLibraryPage() {
+  await requireAdminRole();
   await connection();
   const images = await listImages();
   return (

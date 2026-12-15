@@ -3,8 +3,10 @@ import { deletePostAction } from "../../actions";
 import { ConfirmButton } from "../../AdminForm";
 import { DataTable, LinkButton, Notice, PageHeader } from "../../ui";
 import { getPosts } from "@/lib/content";
+import { requireAdminRole } from "@/lib/admin/auth";
 
 export default async function BlogPostsPage({ searchParams }: PageProps<"/admin/blog_posts">) {
+  await requireAdminRole();
   const { deleted } = await searchParams;
   const posts = await getPosts();
   return (

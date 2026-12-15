@@ -3,6 +3,7 @@ import { saveSettingsAction } from "../../../actions";
 import { AdminForm } from "../../../AdminForm";
 import { Card, Notice, PageHeader } from "../../../ui";
 import { getSettings } from "@/lib/content";
+import { requireAdminRole } from "@/lib/admin/auth";
 
 const TIMES = ["12:00 AM", "6:00 AM", "7:00 AM", "8:00 AM", "9:00 AM", "10:00 AM", "11:00 AM", "12:00 PM", "1:00 PM", "2:00 PM", "3:00 PM", "4:00 PM", "5:00 PM", "6:00 PM", "7:00 PM", "8:00 PM"];
 
@@ -17,6 +18,7 @@ const SOCIAL: [string, string][] = [
 ];
 
 export default async function WebsiteSettingsPage() {
+  await requireAdminRole();
   await connection();
   const s = await getSettings();
   return (

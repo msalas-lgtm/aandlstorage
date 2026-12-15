@@ -4,8 +4,10 @@ import { AdminForm } from "../../../AdminForm";
 import { Card, PageHeader } from "../../../ui";
 import { getSettings } from "@/lib/content";
 import { ADMIN_NAV, ALWAYS_ON_GROUPS, ALWAYS_ON_PAGES, groupKey, pageKey } from "@/lib/admin/nav";
+import { requireAdminRole } from "@/lib/admin/auth";
 
 export default async function FeaturesPage() {
+  await requireAdminRole();
   await connection();
   const hidden = (await getSettings()).hiddenMenu ?? [];
   return (

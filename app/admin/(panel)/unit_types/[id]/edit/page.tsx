@@ -4,8 +4,10 @@ import { AdminForm } from "../../../../AdminForm";
 import { Card, LinkButton, Notice, PageHeader } from "../../../../ui";
 import { getRules, getUnitTypes } from "@/lib/content";
 import { listImages } from "@/lib/admin/images";
+import { requireAdminRole } from "@/lib/admin/auth";
 
 export default async function EditUnitTypePage({ params }: PageProps<"/admin/unit_types/[id]/edit">) {
+  await requireAdminRole();
   const { id } = await params;
   const [types, images, rules] = await Promise.all([getUnitTypes(), listImages(), getRules()]);
   const type = types.find((entry) => String(entry.id) === id);

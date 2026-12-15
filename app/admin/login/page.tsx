@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { Suspense } from "react";
+import { googleConfigured } from "@/lib/admin/google";
 import { LoginForm } from "./LoginForm";
 
 export default function LoginPage() {
@@ -17,7 +18,7 @@ export default function LoginPage() {
             <p>Sign in with your email and password.</p>
           </div>
           <Suspense fallback={null}>
-            <LoginForm />
+            <LoginForm googleEnabled={googleConfigured()} />
           </Suspense>
         </div>
       </div>

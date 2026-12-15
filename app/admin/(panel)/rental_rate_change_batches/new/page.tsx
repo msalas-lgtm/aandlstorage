@@ -4,8 +4,10 @@ import { AdminForm } from "../../../AdminForm";
 import { Card, DataTable, Notice, PageHeader } from "../../../ui";
 import { formatCents, getUnitTypes } from "@/lib/content";
 import { db, unwrap } from "@/lib/db";
+import { requireAdminRole } from "@/lib/admin/auth";
 
 export default async function MassEditRentalPricesPage({ searchParams }: PageProps<"/admin/rental_rate_change_batches/new">) {
+  await requireAdminRole();
   await connection();
   const params = await searchParams;
   const types = await getUnitTypes();

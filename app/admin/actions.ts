@@ -214,6 +214,8 @@ export async function saveSettingsAction(_prev: ActionState, data: FormData): Pr
       notificationsEmail: text(data, "notificationsEmail"),
       replyToEmail: text(data, "replyToEmail"),
       notificationsPhone: phone ? toE164(phone) : "",
+      dueReminderEmail: data.get("dueReminderEmail") === "on",
+      dueReminderSms: data.get("dueReminderSms") === "on",
     });
   } else if (section === "rules") {
     const days = Number(text(data, "moveInWindowDays"));
@@ -945,7 +947,7 @@ export async function runAutopayAction(_prev: ActionState, data: FormData): Prom
 }
 
 export async function applyLateFeesAction(_prev: ActionState, data: FormData): Promise<ActionState> {
-  await requireAdmin();
+  await requireAdminRole();
   if (text(data, "confirm") !== "yes") return fail("Please try again.");
   const result = await applyLateFees(new Date().toISOString().slice(0, 10));
   revalidatePath("/admin/billing_run");

@@ -7,7 +7,8 @@ import { sendSms, toE164 } from "@/lib/sms";
 
 // Tenants are reminded on the day a charge is due and again when it is 5 and 10 days overdue. The daily billing job runs
 // this once a day, so each of those days sends exactly one reminder. Email goes to everyone with an email on file; a text
-// only goes to tenants who ticked the text-message consent box in their profile.
+// only goes to tenants who ticked the text-message consent box in their profile. The office can switch either channel
+// off under Messages > Settings; a reminder day that passes while a channel is off is not sent later.
 const REMIND_ON_DAYS = [0, 5, 10];
 
 type Entry = {
@@ -23,6 +24,11 @@ type Entry = {
 const daysBetween = (from: string, to: string) => Math.floor((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
 
 export async function sendDueReminders(today: string) {
+  const settings = await getSettings();
+  const emailOn = settings.dueReminderEmail !== false;
+  const smsOn = settings.dueReminderSms !== false;
+  if (!emailOn && !smsOn) return { emailed: 0, texted: 0 };
+
   const { data } = await db()
     .from("ledger_entries")
     .select("customer_id,entry_date,kind,amount_cents,tax_cents,paid_cents,customers(full_name,email,phone,cell_phone,texting_consent,archived,credit_cents)");
@@ -39,7 +45,6 @@ export async function sendDueReminders(today: string) {
     byCustomer.set(entry.customer_id, current);
   }
 
-  const settings = await getSettings();
   const site = /^https?:\/\//.test(settings.websiteAddress) ? settings.websiteAddress : `https://${settings.websiteAddress}`;
   let emailed = 0;
   let texted = 0;
@@ -50,7 +55,7 @@ export async function sendDueReminders(today: string) {
     const first = customer.full_name.split(" ")[0] || "there";
     const when = remindDay === 0 ? "is due today" : `is ${remindDay} days past due`;
 
-    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email)) {
+    if (emailOn && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email)) {
       const sent = await sendEmail({
         to: customer.email,
         subject: remindDay === 0 ? `Your storage rent is due today (${money(due)})` : `Your storage payment is ${remindDay} days past due (${money(due)})`,
@@ -58,7 +63,7 @@ export async function sendDueReminders(today: string) {
       });
       if (sent) emailed += 1;
     }
-    if (customer.texting_consent && toE164(customer.cell_phone || customer.phone)) {
+    if (smsOn && customer.texting_consent && toE164(customer.cell_phone || customer.phone)) {
       const sent = await sendSms(
         customer.cell_phone || customer.phone,
         `A&L Self Storage: Hi ${first}, your balance of ${money(due)} ${when}. Pay at ${site}/statement or call ${settings.phone}. Reply STOP to opt out.`,

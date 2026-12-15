@@ -95,6 +95,8 @@ export type SiteSettings = {
   notificationsEmail: string;
   replyToEmail: string;
   notificationsPhone?: string; // mobile number that is texted for every office notification (needs Twilio)
+  dueReminderEmail?: boolean; // automatic due-date reminders to tenants by email; on unless set to false
+  dueReminderSms?: boolean; // the same reminders by text; on unless set to false
   hours: HoursRow[];
 };
 

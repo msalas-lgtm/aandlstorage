@@ -2,8 +2,10 @@ import { connection } from "next/server";
 import { importCustomersAction } from "../../actions";
 import { AdminForm } from "../../AdminForm";
 import { Card, Notice, PageHeader } from "../../ui";
+import { requireAdminRole } from "@/lib/admin/auth";
 
 export default async function ImportCustomersPage() {
+  await requireAdminRole();
   await connection();
   return (
     <>

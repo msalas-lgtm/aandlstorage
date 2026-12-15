@@ -2,8 +2,10 @@ import Image from "next/image";
 import { connection } from "next/server";
 import { Badge, DataTable, LinkButton, Notice, PageHeader } from "../../ui";
 import { getRules, getUnitTypes } from "@/lib/content";
+import { requireAdminRole } from "@/lib/admin/auth";
 
 export default async function UnitTypesPage() {
+  await requireAdminRole();
   await connection();
   const [types, rules] = await Promise.all([getUnitTypes(), getRules()]);
   return (

@@ -3,8 +3,10 @@ import { saveSettingsAction } from "../../../actions";
 import { AdminForm } from "../../../AdminForm";
 import { Card, PageHeader } from "../../../ui";
 import { getRules } from "@/lib/content";
+import { requireAdminRole } from "@/lib/admin/auth";
 
 export default async function SettingsPage() {
+  await requireAdminRole();
   await connection();
   const rules = await getRules();
   return (

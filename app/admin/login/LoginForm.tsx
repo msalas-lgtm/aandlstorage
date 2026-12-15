@@ -8,8 +8,17 @@ import { AdminIcon } from "../AdminIcon";
 
 const INITIAL: ActionState = { status: "idle", message: "" };
 
-export function LoginForm() {
-  const next = useSearchParams().get("next") ?? "";
+const GOOGLE_ERRORS: Record<string, string> = {
+  google_denied: "That Google account isn't allowed to sign in as an admin.",
+  google_cancelled: "Google sign-in was cancelled.",
+  google_failed: "Google sign-in didn't work. Please try again.",
+  google_off: "Google sign-in isn't set up yet.",
+};
+
+export function LoginForm({ googleEnabled = false }: { googleEnabled?: boolean }) {
+  const params = useSearchParams();
+  const next = params.get("next") ?? "";
+  const googleError = GOOGLE_ERRORS[params.get("error") ?? ""];
   const [state, action, pending] = useActionState(loginAction, INITIAL);
   return (
     <form className="adm-form" action={action} onSubmit={keepValues(action)}>
@@ -32,6 +41,17 @@ export function LoginForm() {
       <button className="adm-btn is-primary" type="submit" disabled={pending}>
         {pending ? "Signing in..." : "Sign in"}
       </button>
+      {googleEnabled && (
+        <a className="adm-btn" href={`/api/admin/google/start${next ? `?next=${encodeURIComponent(next)}` : ""}`}>
+          Sign in with Google
+        </a>
+      )}
+      {googleError && state.status !== "error" && (
+        <div className="adm-note is-err" role="alert">
+          <AdminIcon name="info" size={18} />
+          <div>{googleError}</div>
+        </div>
+      )}
       {state.status === "error" && (
         <div className="adm-note is-err" role="alert">
           <AdminIcon name="info" size={18} />

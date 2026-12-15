@@ -19,7 +19,8 @@ Which one is chosen by one setting, `DATABASE_DRIVER`. Nothing else in the site 
 
 ## Move to SQLite
 1. Put these in `.env.local` on the server (copy the rest of the values from Vercel): `ADMIN_SECRET`, `ADMIN_PASSWORD`,
-   the Stripe keys, `SITE_URL`, `CRON_SECRET`, Gmail values, and
+   the Stripe keys, `SITE_URL`, `CRON_SECRET`, Gmail values, the Twilio values (`TWILIO_*`), the Google admin sign-in values
+   (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`; add `https://yoursite.com/api/admin/google/callback` as an authorized redirect URI in Google Cloud), and
    ```
    DATABASE_DRIVER=sqlite
    SQLITE_PATH=./data/aandlstorage.db

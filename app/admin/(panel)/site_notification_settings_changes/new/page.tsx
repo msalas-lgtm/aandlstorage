@@ -4,6 +4,7 @@ import { AdminForm } from "../../../AdminForm";
 import { Card, FieldControl, Notice, PageHeader } from "../../../ui";
 import { getSettings } from "@/lib/content";
 import { smsConfigured } from "@/lib/sms";
+import { requireAdminRole } from "@/lib/admin/auth";
 
 const EMAILED = [
   ["Credit Without Payment", false], ["Daily Failed Notification Summary", true], ["Daily Lock Out", true],
@@ -13,12 +14,13 @@ const EMAILED = [
 ] as const;
 
 export default async function NotificationSettingsPage() {
+  await requireAdminRole();
   await connection();
   const s = await getSettings();
   return (
     <>
       <PageHeader title="Communication Settings" description="Where notifications and website messages are sent." />
-      <Card title="Email Settings" subtitle="The notifications email also receives messages from the website contact form.">
+      <Card title="Notification Settings" subtitle="The notifications email also receives messages from the website contact form.">
         <AdminForm action={saveSettingsAction} submitLabel="Update Settings">
           <input type="hidden" name="section" value="notifications" />
           <div className="adm-fields">
@@ -38,6 +40,17 @@ export default async function NotificationSettingsPage() {
                 {smsConfigured() ? "" : " Texting isn't switched on yet: add the Twilio keys in Vercel first."}
               </small>
             </div>
+            <label className="adm-check adm-field is-wide" htmlFor="f-due-email">
+              <input id="f-due-email" name="dueReminderEmail" type="checkbox" defaultChecked={s.dueReminderEmail !== false} />
+              <span>Automatically email tenants due-date reminders (on the due day, then 5 and 10 days overdue)</span>
+            </label>
+            <label className="adm-check adm-field is-wide" htmlFor="f-due-sms">
+              <input id="f-due-sms" name="dueReminderSms" type="checkbox" defaultChecked={s.dueReminderSms !== false} />
+              <span>
+                Automatically text tenants due-date reminders (same days, only tenants who agreed to texts)
+                {smsConfigured() ? "" : ". Texting isn't switched on yet: add the Twilio keys in Vercel first."}
+              </span>
+            </label>
           </div>
         </AdminForm>
       </Card>
